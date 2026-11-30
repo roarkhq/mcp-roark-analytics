@@ -64,12 +64,13 @@ const { data: created } = await client.simulationRunPlan.create({
   ],
 })
 const plan = created.runPlan
-// 2 customers x 3 steps x 2 iterations x 1 endpoint = 12
-console.log(`This run will place up to ${plan.testCaseCount} calls.`)
+// 2 customers x 3 steps x 2 iterations x 1 endpoint = 12 test cases
+console.log(`This run has ${plan.testCaseCount} test cases.`)
 ```
 
-Then confirm the count and start it by `planId`, as in the main skill. Call it
-"up to": steps skipped after a stop place no call.
+Then confirm the count and start it by `planId`, as in the main skill. Say
+"test cases", not "calls": steps skipped after a stop place no call, and
+no-response retries, if the plan has them on, can place more.
 
 What happens: Emma's and James's runs go in parallel (concurrency 2). Within
 each, the move call starts 30 seconds after the booking call ends, from the same

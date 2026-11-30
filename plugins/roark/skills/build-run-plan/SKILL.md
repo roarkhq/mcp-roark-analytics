@@ -119,8 +119,8 @@ flowSequences: [
 ]
 ```
 
-The call count is customers x steps x iterations x endpoints (12 here at two
-iterations), on top of any plain `flows`. `maxConcurrentJobs` counts whole
+The test-case count is customers x steps x iterations x endpoints (12 here at
+two iterations), on top of any plain `flows`. Skipped steps place no call. `maxConcurrentJobs` counts whole
 sequence runs. Fields, the full worked example, update rules and errors:
 [references/flow-sequences.md](references/flow-sequences.md). `flowSequences`
 is typed from `@roarkanalytics/sdk` 9.29.0; with an older SDK, send the same body

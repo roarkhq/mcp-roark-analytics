@@ -103,8 +103,9 @@ Each flow sequence adds, per agent endpoint:
   x (the sequence's iterationCount, or the plan's)
 ```
 
-Steps skipped after a stopped sequence place no call, so treat the sequence
-part as an upper bound. See [flow-sequences.md](flow-sequences.md).
+That is test cases. Steps skipped after a stopped sequence place no call, and
+no-response retries (`maxNoResponseRetries`) can add calls, exactly as for plain
+flows. See [flow-sequences.md](flow-sequences.md).
 
 `edgeCases: 'ALL'` across several flows plus a high `iterationCount` multiplies
 fast. Always create the plan and read `testCaseCount` before starting (see the
