@@ -265,6 +265,17 @@ describe('directory tool handlers', () => {
     });
   });
 
+  it("declares flowSequences on run_simulation's inline plan", () => {
+    const properties = toolByName(tools, 'run_simulation').tool.inputSchema.properties as Record<
+      string,
+      { properties: Record<string, unknown> }
+    >;
+    expect(properties['plan']?.properties['flowSequences']).toMatchObject({
+      type: 'array',
+      items: { type: 'object', required: ['name', 'steps'] },
+    });
+  });
+
   it("passes an inline plan's flow sequences through to the run", async () => {
     const flowSequences = [
       {
