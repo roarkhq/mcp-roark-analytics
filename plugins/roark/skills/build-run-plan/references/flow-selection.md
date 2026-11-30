@@ -96,6 +96,16 @@ sum over each flow entry of (happyPath ? 1 : 0) + (number of edge cases it runs)
   x iterationCount
 ```
 
+Each flow sequence adds, per agent endpoint:
+
+```
+(number of customers, or 1 with none listed) x (number of steps)
+  x (the sequence's iterationCount, or the plan's)
+```
+
+Steps skipped after a stopped sequence place no call, so treat the sequence
+part as an upper bound. See [flow-sequences.md](flow-sequences.md).
+
 `edgeCases: 'ALL'` across several flows plus a high `iterationCount` multiplies
 fast. Always create the plan and read `testCaseCount` before starting (see the
 main skill, step 5).

@@ -14,8 +14,8 @@ the installed SDK with the MCP docs search tool if a call is rejected.
   entry references a metric by exactly one of `id` (UUID) or `slug` (stable slug,
   e.g. `customer_satisfaction`). List with `client.metric.listDefinitions()`.
 - **`maxSimulationDurationSeconds`** - integer, per-call hard cap (e.g. `300`).
-- **`flows`** (or the deprecated `scenarios`) - at least one. See
-  flow-selection.md.
+- **`flows`** and/or **`flowSequences`** (or the deprecated `scenarios`) - at
+  least one. See flow-selection.md and flow-sequences.md.
 
 ## Optional (with defaults)
 
@@ -31,6 +31,10 @@ the installed SDK with the MCP docs search tool if a call is rejected.
 - **`endCallPhrases`** - `string[]`, default `['goodbye']`. Empty array disables.
 - **`endCallReasons`** - `string[]`, default `[]`. Semantic end conditions the
   LLM evaluates against the conversation (e.g. `'Order has been confirmed'`).
+- **`flowSequences`** - `Array<{ name, steps, customers?, waitBetweenStepsSeconds?,
+  onStepFailure?, iterationCount? }>`, at most 20. Ordered flows one simulated
+  customer goes through; see flow-sequences.md. Reads always return it (`[]`
+  when there are none).
 - **`description`** - string.
 - **`name`** - required on `create`; on `simulation.run` it is optional unless
   `saveAsPlan` is true, in which case it is required.

@@ -562,6 +562,79 @@ const flowAttachmentSchema = {
 
 const callIdDescription = 'Roark call id, from list_calls.';
 
+// A flow sequence on an inline plan: flows one simulated customer goes through in order.
+const flowSequenceSchema = {
+  type: 'object' as const,
+  description:
+    "Flows one simulated customer goes through in order, one conversation after another (book, then move, then cancel). Each step dials only after the previous step's call has ended, and every step of one customer's run calls from the same number.",
+  properties: {
+    name: { type: 'string' as const, description: 'Shown on the run and in its results.' },
+    steps: {
+      type: 'array' as const,
+      description: 'The flows, in the order they dial. 2 to 10.',
+      items: {
+        type: 'object' as const,
+        description: 'One step: one conversation running one flow. Name the flow by id or slug.',
+        properties: {
+          id: {
+            type: 'string' as const,
+            description: 'Customer flow id, from list_customer_flows or create_customer_flow.',
+          },
+          slug: {
+            type: 'string' as const,
+            description: 'Stable slug of a flow Roark provides, used instead of id.',
+          },
+          edgeCase: {
+            type: 'object' as const,
+            description: "One of the flow's edge cases, by id or slug. When omitted, the flow's happy path.",
+            properties: {
+              id: { type: 'string' as const, description: 'Edge case id.' },
+              slug: { type: 'string' as const, description: 'Edge case slug, used instead of id.' },
+            },
+          },
+          variables: stringMapSchema('Values for the {{variables}} this step uses.'),
+        },
+      },
+    },
+    customers: {
+      type: 'array' as const,
+      description:
+        "Who goes through the sequence, up to 50. Each customer runs every step as their persona, with their values, and runs of the same customer never overlap. When omitted, the sequence runs as the first step's persona.",
+      items: {
+        type: 'object' as const,
+        properties: {
+          personaId: {
+            type: 'string' as const,
+            description: 'Persona id from list_personas or create_persona.',
+          },
+          label: {
+            type: 'string' as const,
+            description: "Name shown in results. When omitted, the persona's name.",
+          },
+          variables: stringMapSchema("This customer's {{variable}} values. They win over the step's values."),
+        },
+        required: ['personaId'],
+      },
+    },
+    waitBetweenStepsSeconds: {
+      type: 'number' as const,
+      description:
+        "Seconds between one step's call ending and the next step dialling, 0 to 900. When omitted, 0.",
+    },
+    onStepFailure: {
+      type: 'string' as const,
+      enum: ['STOP', 'CONTINUE'],
+      description:
+        'When a step does not complete (no answer, busy, the maximum duration, a cancel): STOP skips the remaining steps, CONTINUE runs them anyway. A failed check never stops a sequence. When omitted, STOP.',
+    },
+    iterationCount: {
+      type: 'number' as const,
+      description: "Runs per customer, instead of the plan's iterationCount.",
+    },
+  },
+  required: ['name', 'steps'],
+};
+
 const directionDescription =
   'INBOUND: the simulated caller phones the agent. OUTBOUND: the agent places the call to the simulated caller.';
 
@@ -1276,6 +1349,12 @@ export function directoryTools(): McpTool[] {
               type: 'array',
               items: flowAttachmentSchema,
               description: 'Customer flows to run, and which of their happy paths and edge cases.',
+            },
+            flowSequences: {
+              type: 'array',
+              items: flowSequenceSchema,
+              description:
+                'Flows to run in order for one customer at a time, up to 20 sequences. Use them when a later call depends on an earlier one. A plan needs flows, flowSequences, or both. maxConcurrentJobs and iterationCount count whole sequence runs.',
             },
             maxSimulationDurationSeconds: {
               type: 'number',

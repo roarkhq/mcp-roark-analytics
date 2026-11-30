@@ -78,6 +78,7 @@ need rather than all of them:
 | flows, variants, improv vs scripted, expectations | `../../roark-concepts/flows.md` |
 | step graphs, DTMF, branching modes | `../../roark-concepts/scripted-flows.md` |
 | run plans, variant selection, the call multiplication | `../../roark-concepts/run-plans.md` |
+| flow sequences: ordered calls for one customer, and what stops one | `../../roark-concepts/flow-sequences.md` |
 | metric definitions, checks, collectors | `../../roark-concepts/metrics.md` |
 | run templates, and the current catalogue | `../../roark-concepts/templates.md` |
 | the declarative bundle | `../../roark-concepts/config-as-code.md` |
@@ -92,7 +93,9 @@ endpoints (different numbers, environments, transports).
 **Run plan vs run vs simulation job vs call.** The plan is the suite. Running it
 creates a **run plan job** (the batch). That fans out into one **simulation job**
 per test case, each of which produces a **call** once it connects. Metrics attach to
-the call.
+the call. A plan's **flow sequences** group simulation jobs into ordered steps for
+one customer; the run reports each customer's pass through them as a
+**flow sequence run**.
 
 **A metric value carries a `captureStatus`.** Check it before reading `value`: a
 value that could not be graded still comes back, and reading it blind is how a
@@ -105,7 +108,8 @@ environments, metrics and policies. They appear in your lists (flows need
 ## Two hard limits to respect
 
 - **Every simulated call bills.** Calls placed =
-  `variants x personas x endpoints x iterationCount`. Preview `testCaseCount`
+  `variants x personas x endpoints x iterationCount`, plus
+  `customers x steps x endpoints x iterations` per flow sequence. Preview `testCaseCount`
   before starting. See `../../roark-concepts/run-plans.md` for why the selection
   is never defaulted.
 - **Scripted graphs** cap at 100 steps across 25 leaf paths.

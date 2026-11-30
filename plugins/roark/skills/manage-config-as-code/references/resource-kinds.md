@@ -177,3 +177,59 @@ Which metrics get collected on real calls/chats, and on which conversations.
 
 Because chat conversations cannot be simulated, a `modality: 'chat'` collector is
 the only way to grade chat.
+
+## simulationPlan (saved run plan)
+
+A saved, re-runnable plan. Applying it reconciles the definition and never
+starts a run. Everything is referenced by name: agents, flows, personas, metric
+slugs.
+
+- Required: `direction` (`INBOUND` | `OUTBOUND`), `agentEndpoints`
+  (`[{ agent, value?, direction? }]`: a config agent's name, and its number when
+  it has more than one endpoint), `maxDurationSeconds`, `metrics` (slugs), and
+  `flows` or `flowSequences` (or both).
+- `flows`: `[{ flow }]` for your own flow by name, or `[{ system }]` for a Roark
+  flow by slug, each with `happyPath` / `edgeCases` to narrow it.
+- Settings: `iterations` (not `iterationCount`), `maxConcurrentJobs`,
+  `executionMode`, `endCallPhrases`, and the rest of the plan fields; `schedule`
+  and `notify` are optional blocks.
+
+### flowSequences
+
+Ordered flows one simulated customer goes through, one call after another (see
+`../../roark-concepts/flow-sequences.md`). The config vocabulary differs from the
+API's: steps name flows by `flow` / `system`, customers name personas by
+`persona`, `onStepFailure` is lowercase, and the per-sequence count is
+`iterations`.
+
+```yaml
+kind: simulationPlan
+name: booking-lifecycle
+direction: INBOUND
+agentEndpoints:
+  - agent: frontdesk
+    value: '+15551234567'
+maxDurationSeconds: 300
+metrics: [agent_expectations_check]
+iterations: 2
+maxConcurrentJobs: 2 # counts sequence runs, not calls
+flowSequences:
+  - name: Book, move, cancel
+    steps: # 2-10, in the order they dial
+      - flow: book-cleaning
+      - flow: move-cleaning
+      - flow: cancel-cleaning
+        edgeCase: cancels-late # the edge case's name in that flow's config
+    waitBetweenStepsSeconds: 30 # 0-900, after each call ends
+    onStepFailure: stop # stop (default) or continue
+    customers: # up to 50; omitted runs as the first step's persona
+      - persona: emma-johnson
+        label: Emma Johnson
+        variables: { accountNumber: '10042' }
+      - persona: james-ortiz
+        variables: { accountNumber: '10077' }
+```
+
+In a `config.apply` bundle it is the same object under `resources`. Removing
+the `flowSequences` block removes the sequences on the next apply, and a flow a
+sequence step names is not pruned by the same apply.
