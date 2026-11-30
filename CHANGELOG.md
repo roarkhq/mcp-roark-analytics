@@ -1,5 +1,12 @@
 # Changelog
 
+## [6.24.0](https://github.com/roarkhq/mcp-roark-analytics/compare/v6.23.0...v6.24.0) (2026-11-30)
+
+
+### Features
+
+* **mcp:** mcp update ([#353](https://github.com/roarkhq/mcp-roark-analytics/issues/353)) ([6100517](https://github.com/roarkhq/mcp-roark-analytics/commit/610051765325fa348954344190d19d900c43f3e4))
+
 ## [6.23.0](https://github.com/roarkhq/mcp-roark-analytics/compare/v6.22.0...v6.23.0) (2026-11-30)
 
 
