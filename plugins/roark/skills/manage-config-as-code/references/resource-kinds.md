@@ -231,5 +231,6 @@ flowSequences:
 ```
 
 In a `config.apply` bundle it is the same object under `resources`. Removing
-the `flowSequences` block removes the sequences on the next apply, and a flow a
-sequence step names is not pruned by the same apply.
+the `flowSequences` block removes the sequences on the next apply. Pruning a
+flow that a sequence step still names fails: apply refuses that delete and names
+the sequence.
