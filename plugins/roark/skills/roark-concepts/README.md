@@ -9,6 +9,7 @@ restating them; a skill owns the workflow and the SDK calls, not the definitions
 | Concept | Covers |
 | --- | --- |
 | [`config-as-code`](./config-as-code.md) | The declarative config bundle - resources identified by name, what reconciliation does, what config cannot express, and why its field vocabulary differs from the imperative API. |
+| [`flow-sequences`](./flow-sequences.md) | Flow sequences - ordered flows one simulated customer goes through, one conversation after another - when to use one, the rules that hold within a sequence run, and how a run reports sequences that stopped. |
 | [`flows`](./flows.md) | Customer flows - the conversation a simulated caller has with the agent under test, in improv or scripted form, and the variants and expectations hanging off it. |
 | [`metric-config-mapping`](./metric-config-mapping.md) | How a config-as-code metric maps onto the imperative metric API, checked against the translation function that performs it. |
 | [`metrics`](./metrics.md) | How conversations get graded - metric definitions, pass/fail checks, collectors that run metrics on live conversations, and the chain from an abstract question to a chart. |
