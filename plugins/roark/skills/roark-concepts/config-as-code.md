@@ -48,6 +48,11 @@ Config covers the declarative surface, not the whole product:
 - Running anything. A bundle describes configuration; starting a run is an
   action, not a declaration.
 
+A simulation plan can declare flow sequences next to its flows, naming each
+step's flow and each customer's persona by name like any other reference. An
+apply that would prune a flow a sequence step still names refuses that delete
+and says which sequence uses it. See the flow-sequences concept.
+
 Everything a config metric creates is filed under a single automatically created
 analysis package.
 

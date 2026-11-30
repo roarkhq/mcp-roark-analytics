@@ -15,8 +15,10 @@ produces a job, which expands into many real calls.
 
 - **At least one agent endpoint.** This is what gets called; a plan without one
   has nothing to dial.
-- **Conversations**: flow selections (the modern path) or scenarios (legacy). At
-  least one of the two.
+- **Conversations**: flow selections (the modern path), flow sequences, or
+  scenarios (legacy). At least one of them. A flow sequence runs flows in order
+  for one customer (book, then move, then cancel); see the flow-sequences
+  concept.
 - **Grading**: metrics, evaluators, or the metrics the selected flows already
   own. A plan that grades nothing runs calls and tells you nothing.
 
@@ -106,6 +108,9 @@ individual simulation jobs, each placing one real call through a provider.
 Compute and state that product _before_ starting a run. Two variants, three
 personas and five iterations is thirty calls, and nothing in the plan makes that
 number visible unless someone works it out.
+
+A flow sequence adds **customer x step x endpoint x iteration** on top. Its
+iterations and the plan's concurrency count whole sequence runs, not calls.
 
 ## Runs snapshot the plan
 
