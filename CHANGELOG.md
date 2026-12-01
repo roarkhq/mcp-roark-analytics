@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.44.7](https://github.com/roarkhq/mcp-roark-analytics/compare/v4.44.6...v4.44.7) (2026-12-01)
+
+
+### Features
+
+* **mcp:** run_simulation's inline plan takes flowSequences, flows run in order for one customer
+
 ## [4.44.6](https://github.com/roarkhq/mcp-roark-analytics/compare/v4.44.5...v4.44.6) (2026-11-12)
 
 
