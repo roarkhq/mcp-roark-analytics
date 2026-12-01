@@ -86,8 +86,18 @@ jobs:
       # rewrites the export map and the bin path and drops devDependencies.
       - name: Check what is about to be published
         id: check
+        env:
+          NPM_TAG: ${{ inputs.tag || 'latest' }}
         run: |
           set -euo pipefail
+
+          # A backport (a dispatch from release/*) left on the default tag would
+          # move npm `latest` back to the old line for every new install. On a
+          # release event GITHUB_REF_NAME is the tag, so only dispatches are checked.
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$GITHUB_REF_NAME" != main ] && [ "$NPM_TAG" = latest ]; then
+            echo "::error::$GITHUB_REF_NAME is not main, so it cannot publish under the 'latest' dist-tag. Dispatch with tag set to its own line, e.g. release-4.44."
+            exit 1
+          fi
 
           version=$(jq -r -e '.version' dist/package.json)
           source_version=$(jq -r -e '.version' package.json)
@@ -217,6 +227,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ steps.check.outputs.version }}
           EVENT: ${{ github.event_name }}
+          NPM_TAG: ${{ inputs.tag || 'latest' }}
         run: |
           set -euo pipefail
           if [ "$EVENT" = 'release' ]; then
@@ -225,7 +236,7 @@ jobs:
             # Tag the commit that was built, not the default branch, and keep
             # a backport (a dispatch from release/*) from becoming "Latest".
             latest=true
-            [ "$GITHUB_REF_NAME" = main ] || latest=false
+            [ "$GITHUB_REF_NAME" = main ] && [ "$NPM_TAG" = latest ] || latest=false
             gh release create "v$VERSION" \
               --target "$GITHUB_SHA" \
               --latest="$latest" \
