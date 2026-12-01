@@ -1,5 +1,12 @@
 # Changelog
 
+## [6.26.0](https://github.com/roarkhq/mcp-roark-analytics/compare/v6.25.0...v6.26.0) (2026-12-01)
+
+
+### Features
+
+* **mcp:** flow sequences in run_simulation and the skills ([#355](https://github.com/roarkhq/mcp-roark-analytics/issues/355)) ([4fa572c](https://github.com/roarkhq/mcp-roark-analytics/commit/4fa572cc3622ef9b1429dc4a6ea2ec5ae3b36a5b))
+
 ## [6.25.0](https://github.com/roarkhq/mcp-roark-analytics/compare/v6.24.1...v6.25.0) (2026-12-01)
 
 
