@@ -34,10 +34,12 @@ concurrency:
   group: publish-mcp
   cancel-in-progress: false
 
-# `contents: write` for the GitHub release the bundle is attached to. The npm
-# publish authenticates separately, with NODE_AUTH_TOKEN.
+# `contents: write` for the GitHub release the bundle is attached to.
+# `id-token: write` lets npm publish through trusted publishing (OIDC); npm
+# falls back to NODE_AUTH_TOKEN when no trusted publisher is configured.
 permissions:
   contents: write
+  id-token: write
 
 jobs:
   publish:
@@ -58,6 +60,18 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # Trusted publishing needs npm 11.5.1 or later.
+      - name: Use an npm that can publish with OIDC
+        run: |
+          set -euo pipefail
+          current=$(npm --version)
+          if node -e 'const [a, b, c] = process.argv[1].split(".").map(Number); process.exit(a > 11 || (a === 11 && (b > 5 || (b === 5 && c >= 1))) ? 0 : 1)' "$current"; then
+            echo "npm $current can publish with OIDC"
+          else
+            npm install -g npm@11.6.2
+            echo "npm $current is too old for OIDC; now $(npm --version)"
+          fi
+
       - name: Build
         run: pnpm build
 
@@ -72,8 +86,18 @@ jobs:
       # rewrites the export map and the bin path and drops devDependencies.
       - name: Check what is about to be published
         id: check
+        env:
+          NPM_TAG: ${{ inputs.tag || 'latest' }}
         run: |
           set -euo pipefail
+
+          # A backport (a dispatch from release/*) left on the default tag would
+          # move npm `latest` back to the old line for every new install. On a
+          # release event GITHUB_REF_NAME is the tag, so only dispatches are checked.
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$GITHUB_REF_NAME" != main ] && [ "$NPM_TAG" = latest ]; then
+            echo "::error::$GITHUB_REF_NAME is not main, so it cannot publish under the 'latest' dist-tag. Dispatch with tag set to its own line, e.g. release-4.44."
+            exit 1
+          fi
 
           version=$(jq -r -e '.version' dist/package.json)
           source_version=$(jq -r -e '.version' package.json)
@@ -203,12 +227,19 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ steps.check.outputs.version }}
           EVENT: ${{ github.event_name }}
+          NPM_TAG: ${{ inputs.tag || 'latest' }}
         run: |
           set -euo pipefail
           if [ "$EVENT" = 'release' ]; then
             gh release upload "v$VERSION" roarkanalytics_sdk_api.mcpb --clobber
           else
+            # Tag the commit that was built, not the default branch, and keep
+            # a backport (a dispatch from release/*) from becoming "Latest".
+            latest=true
+            [ "$GITHUB_REF_NAME" = main ] && [ "$NPM_TAG" = latest ] || latest=false
             gh release create "v$VERSION" \
+              --target "$GITHUB_SHA" \
+              --latest="$latest" \
               --title "v$VERSION" \
               --notes "Published \`@roarkanalytics/sdk-mcp@$VERSION\` to npm." \
               roarkanalytics_sdk_api.mcpb
