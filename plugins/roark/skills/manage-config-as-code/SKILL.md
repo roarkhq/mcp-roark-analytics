@@ -98,7 +98,8 @@ What the response really does:
 ## 2. Resource kinds
 
 `agent` (with `endpoints`), `persona`, `flow` (improv or scripted), `metric`
-(custom LLM judge), and `collector` (a live-call metric policy, by filter).
+(custom LLM judge), `collector` (a live-call metric policy, by filter), and
+`simulationPlan` (a saved run plan, including flow sequences).
 Shapes: [references/resource-kinds.md](references/resource-kinds.md).
 
 - **System metrics are referenced, not defined**: name them by slug inside a
@@ -107,8 +108,8 @@ Shapes: [references/resource-kinds.md](references/resource-kinds.md).
   `operator` / `value`, metrics by slug), different from the SDK's
   `metricPolicy` shape in `monitor-live-calls`. Do not mix the two.
 - **Environments are not a kind** and cannot be created anywhere in the API.
-- **Run plans are not a kind.** Reconcile config, then start runs with
-  `build-run-plan`.
+- **Applying a `simulationPlan` never runs it.** Reconcile config, then start
+  the run by the plan's id (`simulation.run({ planId })`, see `build-run-plan`).
 
 ## CLI alternative
 

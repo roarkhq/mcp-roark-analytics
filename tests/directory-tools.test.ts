@@ -274,6 +274,41 @@ describe('directory tool handlers', () => {
     });
   });
 
+  it("declares flowSequences on run_simulation's inline plan", () => {
+    const properties = toolByName(tools, 'run_simulation').tool.inputSchema.properties as Record<
+      string,
+      { properties: Record<string, unknown> }
+    >;
+    expect(properties['plan']?.properties['flowSequences']).toMatchObject({
+      type: 'array',
+      items: { type: 'object', required: ['name', 'steps'] },
+    });
+  });
+
+  it("passes an inline plan's flow sequences through to the run", async () => {
+    const flowSequences = [
+      {
+        name: 'Book, move, cancel',
+        steps: [{ id: 'flow_book' }, { id: 'flow_move' }, { id: 'flow_cancel', edgeCase: { id: 'ec_late' } }],
+        waitBetweenStepsSeconds: 30,
+        onStepFailure: 'STOP',
+        customers: [{ personaId: 'persona_emma', label: 'Emma', variables: { accountNumber: '10042' } }],
+      },
+    ];
+    const { result, calls } = await call(toolByName(tools, 'run_simulation'), {
+      plan: {
+        direction: 'INBOUND',
+        agentEndpoints: [{ id: 'ep_1' }],
+        maxSimulationDurationSeconds: 300,
+        flowSequences,
+      },
+      project: 'proj_1',
+    });
+
+    expect(result.isError).toBeUndefined();
+    expect(calls[0]).toMatchObject({ method: 'simulation.run', args: [{ plan: { flowSequences } }] });
+  });
+
   it('rejects a persona that is missing a required field', async () => {
     const { result, calls } = await call(toolByName(tools, 'create_persona'), {
       name: 'Maria',

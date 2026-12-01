@@ -51,7 +51,8 @@ const { data: plans, pagination } = await client.simulationRunPlan.list({
 **Hidden plans are not listed.** Every one-off `simulation.run({ plan })` without
 `saveAsPlan: true` creates a hidden plan so it does not clutter this list.
 
-Read one back in full (flows, metrics, endpoints, settings, `testCaseCount`):
+Read one back in full (flows, flow sequences, metrics, endpoints, settings,
+`testCaseCount`):
 
 ```ts
 const { data: plan } = await client.simulationRunPlan.getByID(planId)
@@ -92,11 +93,28 @@ await client.simulationRunPlan.update(planId, {
 
 Updatable: `name`, `description`, `direction`, `iterationCount`,
 `maxConcurrentJobs`, `maxSimulationDurationSeconds`, `silenceTimeoutSeconds`,
-`endCallPhrases`, `endCallReasons`, `executionMode`, `flows`, `personas`,
-`agentEndpoints`, `metrics`, `isHidden`, and the deprecated `scenarios`.
+`endCallPhrases`, `endCallReasons`, `executionMode`, `flows`, `flowSequences`,
+`personas`, `agentEndpoints`, `metrics`, `isHidden`, and the deprecated
+`scenarios`.
 
 - **An array replaces the whole set.** `flows: []` detaches every flow.
   `personas`, `agentEndpoints`, and `metrics` need at least one entry if sent.
+- **`flowSequences` replaces the whole list too.** Send every sequence you keep
+  back with the `id` the read gave it; one without an `id` is created as a new
+  sequence. `flowSequences: []` removes them all, and omitting the field leaves
+  them alone. To change one sequence, read the plan, edit that entry, and send
+  the list back:
+
+  ```ts
+  const { data: plan } = await client.simulationRunPlan.getByID(planId)
+  const flowSequences = plan.flowSequences.map((s) =>
+    s.name === 'Book, move, cancel' ? { ...s, waitBetweenStepsSeconds: 60 } : s,
+  )
+  await client.simulationRunPlan.update(planId, { flowSequences })
+  ```
+
+  With an SDK older than 9.29.0, send it as
+  `client.put(`/v1/simulation/plan/${planId}`, { body: { flowSequences } })`.
 - **`autoRun` is not updatable.**
 - **Update does not re-check the flows-or-scenarios rule**, so a careless update
   can leave a plan that fails at run time. Re-read it afterwards.

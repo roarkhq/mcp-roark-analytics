@@ -58,6 +58,7 @@ Work in this order. Do not skip step 5.
 | "is it up" | health-check |
 | "how good is it overall" | live-bench |
 | "will it hold up under load" | load-testing, see `simulate-load-testing` |
+| "book, then change, then cancel, as the same customer" | a flow sequence, see step 3b |
 
 There is no `templateKey` field to send. Assemble the recipe yourself: its metric
 slugs go in `metrics` (via `configure-metrics`), its flows in `flows`. The
@@ -94,6 +95,37 @@ Fanning one flow across personas or languages (attach it once per
 `personaOverrideId`), per-edge-case overrides, and `{{variables}}` are in
 [references/flow-selection.md](references/flow-selection.md).
 
+## 3b. Conversations that depend on each other: flow sequences
+
+Flows on a plan run in any order. When a later conversation needs what an
+earlier one left behind (a booking to move, a ticket to follow up), put them in a
+**flow sequence** instead: steps run in order for one simulated customer, each
+step starting only after the previous call ended, all from one caller number.
+Read `../roark-concepts/flow-sequences.md` for the rules (what stops a sequence,
+what concurrency counts).
+
+```ts
+flowSequences: [
+  {
+    name: 'Book, move, cancel',
+    steps: [{ id: bookFlowId }, { id: moveFlowId }, { id: cancelFlowId }], // 2-10, in order
+    waitBetweenStepsSeconds: 30, // after each call ends
+    onStepFailure: 'STOP', // default: a step that doesn't complete skips the rest
+    customers: [
+      { personaId: emmaPersonaId, label: 'Emma Johnson', variables: { accountNumber: '10042' } },
+      { personaId: jamesPersonaId, variables: { accountNumber: '10077' } },
+    ],
+  },
+]
+```
+
+The test-case count is customers x steps x iterations x endpoints (12 here at
+two iterations), on top of any plain `flows`. Skipped steps place no call. `maxConcurrentJobs` counts whole
+sequence runs. Fields, the full worked example, update rules and errors:
+[references/flow-sequences.md](references/flow-sequences.md). `flowSequences`
+is typed from `@roarkanalytics/sdk` 9.29.0; with an older SDK, send the same body
+with `client.post('/v1/simulation/plan', { body })`.
+
 ## 4. Fill in the plan
 
 | field | required | default | notes |
@@ -102,7 +134,8 @@ Fanning one flow across personas or languages (attach it once per
 | `direction` | yes | | `INBOUND` or `OUTBOUND` |
 | `agentEndpoints` | yes | | `[{ id }]`, at least one |
 | `metrics` | yes | | `[{ slug }]` or `[{ id }]`, at least one |
-| `flows` | yes | | see step 3 |
+| `flows` | yes, or `flowSequences` | | see step 3 |
+| `flowSequences` | no | | ordered flows per customer, see step 3b |
 | `maxSimulationDurationSeconds` | yes | | per-call cap, e.g. `300` |
 | `iterationCount` | no | `1` | 1-10000; repeats every test case, multiplies cost |
 | `maxConcurrentJobs` | no | `5` | parallel calls, capped by the account quota |
@@ -162,7 +195,7 @@ already accepted a count you computed. It still creates a hidden plan
 plugin has no create-without-running tool. Work the count out, state it, wait for
 a yes, then call it; its `simulationJobCount` confirms what was placed. For an
 API-computed preview, create the plan on the local code-execution server and run
-it by `planId`.
+it by `planId`. The tool's inline `plan` takes `flowSequences` too.
 
 ## 6. Report back
 
@@ -177,6 +210,8 @@ watch it. Polling and reading scores is `read-results`.
 - **No checks attached.** The run cannot fail; see `configure-metrics`.
 - **Expectations without `agent_expectations_check`.** They are never graded.
 - **Starting without a count.** Create, read `testCaseCount`, confirm, then start.
+- **Dependent calls as plain flows.** "Move my booking" can dial before the
+  booking exists. Use a flow sequence.
 
 ## Next
 

@@ -72,6 +72,41 @@ Two gaps to state plainly rather than paper over:
   description }`), so you cannot map a call back to a named edge case from this
   response.
 
+### Runs with flow sequences
+
+When the plan has flow sequences (ordered flows per customer, see
+`../roark-concepts/flow-sequences.md`), read how they ended **before** the
+checks. A stopped sequence skipped calls, and a plan without checks has no
+verdict to tell you so.
+
+```ts
+const s = run.flowSequenceSummary
+// { total, completed, stopped, running, pending, cancelled, skippedSteps }
+for (const seq of run.flowSequenceRuns.filter((r) => r.status === 'STOPPED')) {
+  const who = seq.customer.label ?? seq.customer.personaId
+  console.log(`${seq.name}, ${who}, iteration ${seq.iteration}: ${seq.stopReason}`)
+  // e.g. "Step 2 did not complete: no answer."
+}
+```
+
+Each `flowSequenceRuns` entry is one customer going through one sequence once:
+`status` (`PENDING`, `RUNNING`, `COMPLETED`, `STOPPED`, `CANCELLED`),
+`stoppedAtStep`, `stopReason`, `nextStepNotBefore` while it waits, and `steps[]`
+with each step's `simulationJobId` (its latest attempt) and `outcome`
+(`WAITING`, `IN_PROGRESS`, `COMPLETED`, `DID_NOT_COMPLETE`, `SKIPPED`).
+
+- **A skipped step is a `CANCELLED` job** with `flowSequence: { flowSequenceRunId,
+  step, skipped: true }` and no `callId`. Don't report it as cancelled by
+  someone, and don't count it as a call that failed to connect.
+- **`COMPLETED` means the conversation happened**, not that its checks passed.
+  A failed check never stops a sequence, so read checks per step as usual.
+- **Every step of one sequence run dials from the same number.** To check it,
+  compare `roarkPhoneNumber` across that run's step jobs. A later iteration may
+  use another number.
+- With checks attached, a stopped sequence makes the run fail incomplete
+  coverage, because skipped steps count as expected calls with no values. A run
+  whose every sequence stopped, with no plain flows, ends `FAILED`.
+
 To find a run you did not start:
 
 ```ts
@@ -95,6 +130,7 @@ Worked example: summarise every failed check in the run.
 const failures = []
 let checksSeen = 0
 for (const job of run.simulationJobs) {
+  if (job.flowSequence?.skipped) continue // skipped after an earlier step stopped its sequence
   if (!job.callId) {
     failures.push({ job: job.simulationJobId, check: 'call never connected', reason: job.processingStatus })
     continue
@@ -151,7 +187,8 @@ that caused it. Never present a `value` without confirming its `captureStatus` i
 `SUCCESS`.
 
 **MCP note:** the plugin's `get_simulation_results` tool returns a run's results
-in one call (it can also compare with another run); `list_call_metrics` and
+in one call (it can also compare with another run), including
+`flowSequenceRuns` and `flowSequenceSummary`; `list_call_metrics` and
 `get_call_transcript` cover steps 2 and 3.
 
 ## Next
