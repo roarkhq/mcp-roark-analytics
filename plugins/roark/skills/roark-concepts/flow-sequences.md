@@ -106,6 +106,55 @@ Two things read differently from plain flows:
   no verdict, so the sequence summary is where a stop shows. A run whose every
   sequence stopped, and which has no plain flows, reads as failed.
 
+## Grading a sequence
+
+Every step is an ordinary call, so every metric and check on the plan grades it
+like any other call. A check passes a sequence run when every step it graded
+passed it, and has no verdict on a sequence run where it graded no step. The
+run results give that roll-up per sequence run, for every check of the run.
+
+**Memory Accuracy** (`memory_accuracy`, with the check `memory_accuracy_check`)
+asks what plain metrics cannot: did the agent remember this customer's earlier
+calls correctly? It grades every call after the first, reading the earlier calls
+of the same sequence run and grading only the current call, as Kept or Broken.
+Each finding is labelled:
+
+- **Forgot**: the agent did not use something it should already know. It asked
+  again for something the customer gave in an earlier call, made them redo work
+  an earlier call completed, or did not bring up or act on an earlier call's
+  outcome when this call depended on it (a follow-up call that does not know
+  what the previous call suggested).
+- **Wrong record**: the agent acted on, or read back, a different or outdated
+  booking, order or set of details than the earlier calls left.
+- **Contradicted**: the agent said something that conflicts with an earlier
+  call, with nothing in between explaining it.
+
+It is one metric because contradicting an earlier call is a memory error too:
+the agent remembered it wrongly. The label says which kind it was. A defect is
+reported once: when the agent asserts or acts on something wrong, the finding
+is Wrong record or Contradicted, not also Forgot. "Your appointment is Thursday"
+when it was booked for Tuesday is one Contradicted finding; asking which day the
+appointment is would be Forgot.
+
+Not findings: asking for identity details again to verify the customer,
+confirming a stored detail, a change the customer asked for, and anything the
+simulated customer gets wrong. **The simulated customer remembers nothing from
+one step to the next**, so it may repeat itself or give a different detail; only
+the agent is graded.
+
+It is not applicable, and not billed, on a first step, on a call outside a
+sequence, on a step whose earlier steps all did not complete, and on a call
+where nothing depended on the earlier calls. A step that did not complete under
+`CONTINUE` is shown to the judge as a call that never took place, so the agent
+is not blamed for what it would have established. Like any judged metric it is
+billed per minute of each later call that gets Kept or Broken. It is
+simulation-only, and is not attached automatically: add it, or its check, to the
+plan, or start from the **Memory across conversations** template
+(`memory-across-conversations`), which attaches it with its check, needs at
+least one sequence and takes no plain flows (`plainFlows: NONE`): a flow outside a
+sequence would have nothing to be graded against. The template creates no flows:
+which conversation depends on which is for the author to say.
+
 ## Order across customers and iterations
 
 The guarantee is within a sequence run. Different customers interleave freely,
