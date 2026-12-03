@@ -251,16 +251,52 @@ export const sdkMethods: SdkMethod[] = [
     httpPath: '/v1/metric/definitions',
   },
   {
+    clientCallName: 'client.metric.createPronunciationList',
+    fullyQualifiedName: 'metric.createPronunciationList',
+    httpMethod: 'post',
+    httpPath: '/v1/metric/pronunciation-lists',
+  },
+  {
+    clientCallName: 'client.metric.deletePronunciationList',
+    fullyQualifiedName: 'metric.deletePronunciationList',
+    httpMethod: 'delete',
+    httpPath: '/v1/metric/pronunciation-lists/{listId}',
+  },
+  {
+    clientCallName: 'client.metric.getPronunciationList',
+    fullyQualifiedName: 'metric.getPronunciationList',
+    httpMethod: 'get',
+    httpPath: '/v1/metric/pronunciation-lists/{listId}',
+  },
+  {
     clientCallName: 'client.metric.listDefinitions',
     fullyQualifiedName: 'metric.listDefinitions',
     httpMethod: 'get',
     httpPath: '/v1/metric/definitions',
   },
   {
+    clientCallName: 'client.metric.listPronunciationLists',
+    fullyQualifiedName: 'metric.listPronunciationLists',
+    httpMethod: 'get',
+    httpPath: '/v1/metric/pronunciation-lists',
+  },
+  {
+    clientCallName: 'client.metric.replacePronunciationListEntries',
+    fullyQualifiedName: 'metric.replacePronunciationListEntries',
+    httpMethod: 'put',
+    httpPath: '/v1/metric/pronunciation-lists/{listId}/entries',
+  },
+  {
     clientCallName: 'client.metric.updateDefinition',
     fullyQualifiedName: 'metric.updateDefinition',
     httpMethod: 'put',
     httpPath: '/v1/metric/definitions/{idOrSlug}',
+  },
+  {
+    clientCallName: 'client.metric.updatePronunciationList',
+    fullyQualifiedName: 'metric.updatePronunciationList',
+    httpMethod: 'put',
+    httpPath: '/v1/metric/pronunciation-lists/{listId}',
   },
   {
     clientCallName: 'client.metricPolicy.create',
