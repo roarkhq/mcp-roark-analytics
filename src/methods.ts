@@ -311,6 +311,12 @@ export const sdkMethods: SdkMethod[] = [
     httpPath: '/v1/metric/collection-jobs/{jobId}/cancel',
   },
   {
+    clientCallName: 'client.metricCollectionJob.estimate',
+    fullyQualifiedName: 'metricCollectionJob.estimate',
+    httpMethod: 'post',
+    httpPath: '/v1/metric/collection-jobs/estimate',
+  },
+  {
     clientCallName: 'client.metricCollectionJob.getByID',
     fullyQualifiedName: 'metricCollectionJob.getByID',
     httpMethod: 'get',
