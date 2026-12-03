@@ -157,6 +157,7 @@ const fuse = new Fuse(
     'client.metricPolicy.update',
     'client.metricCollectionJob.cancel',
     'client.metricCollectionJob.create',
+    'client.metricCollectionJob.estimate',
     'client.metricCollectionJob.getByID',
     'client.metricCollectionJob.list',
     'client.metricVariant.create',
