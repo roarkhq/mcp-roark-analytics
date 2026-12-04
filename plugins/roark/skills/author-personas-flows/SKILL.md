@@ -188,7 +188,14 @@ await client.customerFlow.updateHappyPath(flow.id, {
 
 Expectations are short, observable things the agent must do, graded from the
 transcript. Flow-level ones apply to every variant; replacing them replaces the
-whole set:
+whole set.
+
+**Not for business outcomes.** A dispute or ticket opened, a refund promised, a
+transfer when asked, the caller verified before account details, a callback
+booked, the issue resolved, a promise kept: anything the customer would track
+over time is a custom metric with a threshold (`configure-metrics`, "Expectation
+or custom metric?"). Expectations are graded one flow at a time, don't trend, and
+can't hold a pass bar. Keep them for what only makes sense in this scenario:
 
 ```ts
 await client.customerFlow.update(flow.id, {

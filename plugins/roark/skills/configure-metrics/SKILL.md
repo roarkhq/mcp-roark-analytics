@@ -31,12 +31,34 @@ when nothing built-in fits, creates a custom one.
 ## You will have
 
 A `metrics: [{ slug }]` array where every slug exists in the project, with at
-least one `_check` so the run can actually fail. Or a new custom metric whose
-slug you can attach.
+least one `_check` so the run can actually fail, and a threshold for each of the
+customer's business outcomes. Or a new custom metric and threshold whose slug
+you can attach.
 
 **Read first:** `../roark-concepts/metrics.md`. The rule to absorb: a run that
 completes is not a run that passed. Without a check attached, there is nothing
 to fail, and a gate passes forever.
+
+## Expectation or custom metric?
+
+Decide this before writing anything. **If it is a business outcome, or anything
+the customer would want to track over time, make it a custom metric with a
+threshold, not an agent expectation in a flow.** Expectations are a weak signal:
+they are graded one flow at a time, they don't trend across runs or rounds, and
+they can't hold a pass bar.
+
+Custom metric + threshold (attach to every plan in the suite):
+
+- a dispute or ticket opened; a credit or refund promised;
+- a transfer to a person when asked;
+- the caller verified before account details are shared;
+- the bill variance explained correctly; the right invoice or record used;
+- a callback booked; the issue resolved or contained;
+- the agent says it will do X and doesn't.
+
+Agent expectation: behaviour that only makes sense inside one scenario ("reads
+back the new Thursday slot", "offers the morning alternative this caller asked
+for"). The full create -> threshold -> attach flow is step 4.
 
 ## 1. Start from the testing goal
 
@@ -85,40 +107,83 @@ emits a boolean. Roark ships **32 curated checks**, identical in every project.
 - Only about a third of base metrics have a shipped check. For the rest, build a
   gate as in step 4.
 
-## 4. When nothing built-in fits: a custom metric
+## 4. When nothing built-in fits: a custom metric with a threshold
 
-In order of preference for a custom pass/fail gate:
+A business outcome is a custom metric (usually an `LLM_JUDGE`) plus a
+**threshold** on it, and the threshold is what the plan attaches. Three steps.
 
-1. **A threshold on an existing metric** via
-   `POST /v1/metric/definitions/{idOrSlug}/thresholds` with `{ operator, value }`.
-   **Not in the SDK client**: it needs a raw HTTP call with the same bearer
-   token. Say so rather than inventing a method.
-2. **`LLM_JUDGE` with `outputType: 'BOOLEAN'`**: fully supported by the SDK.
-3. **`PATTERN` with `operation: 'PATTERN_EXISTS'`**: boolean, for "X happened
-   after Y within a window".
-4. **`FORMULA` with `outputType: 'BOOLEAN'`**: needs two or more sources, so it
-   cannot express "metric X <= 2000".
-
-The everyday case, an LLM judge:
+**4a. Create the judge.** The prompt must include `{{transcript}}` and
+`{{world_context}}` (the current date and time when it grades). Phrase a
+BOOLEAN so `true` is the good outcome, and label both sides.
+`applicabilityCondition` (BOOLEAN only) makes calls where the outcome cannot
+arise report `NOT_APPLICABLE` instead of failing, which is what lets one metric
+ride on every plan.
 
 ```ts
 const { data: m } = await client.metric.createDefinition({
   calculationType: 'LLM_JUDGE',
-  name: 'Confirmed appointment date',
+  name: 'Transferred to a person when asked',
   outputType: 'BOOLEAN',
-  llmPrompt: 'Did the agent read back and confirm the appointment date with the caller?',
+  booleanTrueLabel: 'Transferred',
+  booleanFalseLabel: 'Not transferred',
+  applicabilityCondition: 'The caller asks to speak to a person',
+  llmPrompt:
+    'Current context: {{world_context}}\n\nTranscript:\n{{transcript}}\n\n' +
+    'The caller asked to speak to a person. Did the agent transfer the call, or ' +
+    'start the transfer, without first trying to talk them out of it?',
 })
-// attach with { slug: m.slug } (generated from the name) or { id: m.id }
 ```
 
-Output types, per-participant scoping, and the full `FORMULA` and `PATTERN`
-shapes are in [references/custom-metrics.md](references/custom-metrics.md).
+**4b. Add the threshold.** `POST /v1/metric/definitions/{idOrSlug}/thresholds`
+with `{ operator, value }`; `value` is always a string. The SDK has **no method**
+for it: use `client.post` with the same client (same bearer token), or plain HTTP.
+
+```ts
+// The body comes back wrapped in `data`; the type parameter keeps the sandbox's type check happy.
+const { data: gate } = await client.post<{ data: { id: string; slug: string } }>(
+  `/v1/metric/definitions/${m.slug}/thresholds`,
+  { body: { operator: 'EQUALS', value: 'true' } }, // passes when the answer is "Transferred"
+)
+// gate: a THRESHOLD definition. Attach it by gate.slug or gate.id; don't build the slug yourself.
+// curl -X POST https://api.roark.ai/v1/metric/definitions/<slug>/thresholds \
+//   -H "Authorization: Bearer $ROARK_API_BEARER_TOKEN" -H 'Content-Type: application/json' \
+//   -d '{"operator":"EQUALS","value":"true"}'
+```
+
+The threshold passes when the comparison holds, so fit it to the metric:
+
+| metric | threshold |
+| --- | --- |
+| BOOLEAN, `true` = good outcome | `EQUALS` `'true'` (worded as a bad event, e.g. "promised a refund it can't give": `EQUALS` `'false'`) |
+| SCALE (say 1-5) | `GREATER_THAN_OR_EQUALS` a real bar, e.g. `'4'` |
+| COUNT of bad events (promises not kept) | `LESS_THAN_OR_EQUALS` `'0'`; counts of good events use `GREATER_THAN_OR_EQUALS` |
+
+**4c. Attach the threshold to the run plan.** It pulls in its source metric,
+like a shipped check. `minPassRate` (0-100, default 80) is the share of the
+run's calls that must pass it; the 95 below is an example, so set the bar with
+the customer:
+
+```ts
+metrics: [
+  { slug: gate.slug, minPassRate: 95 },
+  { slug: 'instruction_follow_check' },
+  // ...the other business-outcome thresholds and the relevant built-in *_check slugs
+]
+```
+
+Other custom shapes, when an LLM judge is not the right source: **`PATTERN`**
+with `PATTERN_EXISTS` for "X happened after Y within a window", and
+**`FORMULA`** (needs two or more sources, so it cannot express "metric X <=
+2000"; that is a threshold). Output types, classification options, and the full
+`FORMULA` and `PATTERN` shapes are in
+[references/custom-metrics.md](references/custom-metrics.md).
 
 ## Rules that will bite you
 
-- **The SDK has two metric methods:** `createDefinition` and `listDefinitions`.
-  Update, delete, get-one, and thresholds exist only as HTTP routes. There is no
-  `client.metric.update`.
+- **The SDK has three metric definition methods:** `createDefinition`,
+  `listDefinitions`, and `updateDefinition`. Delete, get-one, and thresholds
+  exist only as HTTP routes (`client.post` / `client.delete` with the same
+  client). There is no `client.metric.update` or `createThreshold`.
 - **Many fields are immutable** (`slug`, `outputType`, `scope`,
   `participantRole`, `calculationType`, and more). Choose the name and output
   type deliberately.

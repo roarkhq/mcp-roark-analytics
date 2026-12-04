@@ -69,7 +69,9 @@ The name of the one skill to load next.
 ### 4. Decide what "good" means
 
 - **`configure-metrics`** - pick the built-in metrics and pass/fail checks that
-  grade each call, or write a custom one.
+  grade each call, or write a custom one. Business outcomes (ticket opened,
+  refund promised, caller verified, issue resolved) are custom metrics with a
+  threshold on every plan, not agent expectations.
 
 ### 5. Grade real production calls
 

@@ -13,6 +13,8 @@ the installed SDK with the MCP docs search tool if a call is rejected.
 - **`metrics`** - `Array<{ id?: string; slug?: string }>`, at least one. Each
   entry references a metric by exactly one of `id` (UUID) or `slug` (stable slug,
   e.g. `customer_satisfaction`). List with `client.metric.listDefinitions()`.
+  Optional `minPassRate` (0-100, default 80): the share of the run's calls that
+  must pass that check for the run to pass.
 - **`maxSimulationDurationSeconds`** - integer, per-call hard cap (e.g. `300`).
 - **`flows`** and/or **`flowSequences`** (or the deprecated `scenarios`) - at
   least one. See flow-selection.md and flow-sequences.md.
