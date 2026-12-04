@@ -55,6 +55,12 @@ A run that completes is not a run that passed. Completion means the calls
 happened; the checks say whether the agent met the bar. A gate built without
 checks passes vacuously, forever.
 
+Anything that is a business outcome, or that the customer will want to track over
+time, belongs in a custom metric with a threshold on it, attached to every run
+plan in the suite - not in a flow's agent expectations, which are graded one flow
+at a time and never trend. Fit the threshold to the metric: a yes/no passes on
+the good answer, a scale on a sensible bar, a count of bad events on zero.
+
 ## Auto-managed configuration
 
 Some metrics need per-attachment configuration rather than one global definition:
