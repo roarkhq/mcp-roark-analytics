@@ -64,6 +64,15 @@ There is no `templateKey` field to send. Assemble the recipe yourself: its metri
 slugs go in `metrics` (via `configure-metrics`), its flows in `flows`. The
 generated list of templates is `../roark-concepts/templates-catalogue.md`.
 
+**Choosing metrics: list the customer's business outcomes first** (a ticket or
+dispute opened, a refund promised, a transfer when asked, the caller verified
+before account details, a callback booked, the issue resolved, promises kept).
+Make each one a custom metric with a threshold (`configure-metrics`, step 4), not
+an agent expectation, and attach those thresholds to **every plan in the suite**
+together with the relevant built-in `*_check` slugs, so the same outcome trends
+across runs and holds a `minPassRate`. Expectations stay for what only makes
+sense inside one flow.
+
 ## 2. Resolve the ids
 
 ```ts
@@ -160,6 +169,7 @@ const { data: created } = await client.simulationRunPlan.create({
   maxSimulationDurationSeconds: 300,
   agentEndpoints: [{ id: endpointId }],
   metrics: [
+    { slug: billVarianceGate.slug, minPassRate: 95 }, // business outcome: threshold from configure-metrics
     { slug: 'agent_expectations_check' },
     { slug: 'scenario_adherence_check' },
     { slug: 'instruction_follow_check' },
@@ -209,6 +219,9 @@ watch it. Polling and reading scores is `read-results`.
 - **Guessing metric slugs.** Confirm with `listDefinitions()`.
 - **No checks attached.** The run cannot fail; see `configure-metrics`.
 - **Expectations without `agent_expectations_check`.** They are never graded.
+- **Business outcomes as expectations.** "Refund promised", "callback booked"
+  and the like belong in a custom metric with a threshold on every plan; an
+  expectation can't trend or hold a bar.
 - **Starting without a count.** Create, read `testCaseCount`, confirm, then start.
 - **Dependent calls as plain flows.** "Move my booking" can dial before the
   booking exists. Use a flow sequence.

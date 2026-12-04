@@ -77,4 +77,6 @@ names the offending field.
 - Give a flow a few high-value edge cases rather than many near-duplicates. Each
   one a run selects is a separate billable call.
 - Put conversation-specific assertions in agent expectations; use metrics (see
-  `configure-metrics`) for scoring that applies across flows.
+  `configure-metrics`) for scoring that applies across flows. Business outcomes
+  (ticket opened, refund promised, caller verified, callback booked, issue
+  resolved) are always a custom metric with a threshold, never an expectation.

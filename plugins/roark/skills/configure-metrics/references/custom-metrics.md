@@ -7,16 +7,70 @@ a call is rejected; the validator's error names the offending field.
 Shared optional fields: `slug` (auto-generated from `name` if omitted; immutable
 after), `analysisPackageId` (defaults to the project's "Custom Metrics" package).
 
+## Business outcomes: a metric plus a threshold, not an expectation
+
+Anything that is a business metric, or that the customer would want to track
+over time (a dispute or ticket opened, a credit or refund promised, a transfer
+when asked, the caller verified before account details are shared, the bill
+variance explained correctly, the right invoice or record used, a callback
+booked, the issue resolved or contained, the agent saying it will do X and not
+doing it), is a custom metric **with a threshold**, attached to every plan in
+the suite. Not an agent expectation: those are graded one flow at a time, don't
+trend across runs or rounds, and can't hold a pass bar. Keep expectations for
+behaviour that only makes sense inside one scenario.
+
+End to end:
+
+```ts
+// 1. The judge. BOOLEAN with true = the good outcome, labelled.
+const { data: m } = await client.metric.createDefinition({
+  calculationType: 'LLM_JUDGE',
+  name: 'Caller verified before account details',
+  outputType: 'BOOLEAN',
+  booleanTrueLabel: 'Verified first',
+  booleanFalseLabel: 'Shared before verifying',
+  applicabilityCondition: 'The agent shares account details', // otherwise NOT_APPLICABLE
+  llmPrompt:
+    'Current context: {{world_context}}\n\nTranscript:\n{{transcript}}\n\n' +
+    'Before the agent shared any account detail (balance, address, transactions), ' +
+    'did it verify the caller as the account holder?',
+})
+
+// 2. The threshold. No SDK method: POST through the same client (same bearer token).
+const { data: gate } = await client.post(`/v1/metric/definitions/${m.slug}/thresholds`, {
+  body: { operator: 'EQUALS', value: 'true' }, // value is a string
+})
+
+// 3. Attach the threshold (its source comes with it) to every plan in the suite.
+await client.simulationRunPlan.create({
+  /* ... */
+  metrics: [{ slug: gate.slug, minPassRate: 100 }, { slug: 'instruction_follow_check' }],
+})
+```
+
+Thresholds also take `aggregationMode` (`EACH` default, `COUNT`, `AVERAGE`,
+`MIN`, `MAX`, `MEDIAN`, `P95`, `P99`, `SUM`; `COUNT` needs `countThreshold`),
+`sourceVariantId`, and `alert` (also open an issue when a call fails it).
+Operators: `GREATER_THAN`, `GREATER_THAN_OR_EQUALS`, `LESS_THAN`,
+`LESS_THAN_OR_EQUALS`, `EQUALS`, `NOT_EQUALS`. The threshold passes when the
+comparison holds: `EQUALS 'true'` for a good-outcome boolean, `EQUALS 'false'`
+for one worded as a bad event, `>=` a real bar on a SCALE, `<= '0'` on a count
+of bad events.
+
 ## LLM_JUDGE
 
 An LLM grades each call against `llmPrompt` and returns a value of `outputType`.
+The prompt must include a transcript variable such as `{{transcript}}`, plus
+`{{world_context}}` (the current date and time when it grades).
 
 ```ts
 await client.metric.createDefinition({
   calculationType: 'LLM_JUDGE',
   name: 'Confirmed appointment date',
-  outputType: 'BOOLEAN', // BOOLEAN | NUMERIC | TEXT | SCALE | CLASSIFICATION
-  llmPrompt: 'Did the agent read back and confirm the appointment date?', // <= 2000 chars
+  outputType: 'BOOLEAN', // BOOLEAN | NUMERIC | COUNT | TEXT | SCALE | CLASSIFICATION
+  llmPrompt:
+    'Context: {{world_context}}\nTranscript:\n{{transcript}}\n\n' +
+    'Did the agent read back and confirm the appointment date?', // <= 2000 chars
   scope: 'GLOBAL', // or PER_PARTICIPANT (+ participantRole)
   supportedContexts: ['CALL'], // default ['CALL']
 })
@@ -24,11 +78,14 @@ await client.metric.createDefinition({
 
 Per-output-type required/allowed fields:
 
-- **BOOLEAN** - optional `booleanTrueLabel`, `booleanFalseLabel`. No scale or
+- **BOOLEAN** - optional `booleanTrueLabel`, `booleanFalseLabel`,
+  `applicabilityCondition` (plain words; calls that don't meet it record
+  `NOT_APPLICABLE`, and checks count only the calls it applies to). No scale or
   classification fields.
 - **SCALE** - required `scaleMin`, `scaleMax` (0-100, min < max); optional
   `scaleLabels: [{ rangeMin, rangeMax, label, displayOrder, description?, colorHex? }]`.
-- **CLASSIFICATION** - required `classificationOptions` (at least one); optional
+- **CLASSIFICATION** - required `classificationOptions` (at least one), each an
+  object `{ label, description, displayOrder }`, not a string; optional
   `maxClassifications`.
 - **NUMERIC / COUNT / TEXT / OFFSET** - just `llmPrompt`; no scale, classification,
   or boolean-label fields.
@@ -116,14 +173,14 @@ Each definition resolves to a `variantId` (the config in effect) and a `versionI
 another, pass `sourceVariantId` to pin the exact config. If the source has more than
 one visible variant and you omit it, the call fails with "specify sourceVariantId".
 
-## Updating and deleting: not in the SDK
+## Updating and deleting
 
-**There is no `client.metric.update` and no `client.metric.delete`.** The SDK has
-only `createDefinition` and `listDefinitions`. The HTTP routes
-(`PUT` / `DELETE /v1/metric/definitions/{idOrSlug}`) exist, so an update needs a
-raw HTTP call - say so rather than calling a client method that does not exist.
+Update with `client.metric.updateDefinition(idOrSlug, { ... })`. **There is no
+`client.metric.update` and no `client.metric.delete`**: delete is
+`DELETE /v1/metric/definitions/{idOrSlug}` over HTTP (`client.delete` on the same
+client) - say so rather than calling a client method that does not exist.
 
-For reference, over HTTP: editable fields are `name`, `llmPrompt`,
+Editable fields are `name`, `llmPrompt`,
 `scaleMin`/`scaleMax`/`scaleLabels`, boolean labels, `classificationOptions`,
 `maxClassifications`, `toolDefinitionIds`, `supportedContexts`, `formula` +
 `sources`, and `changeReason`. A new version is created only if a versionable field
