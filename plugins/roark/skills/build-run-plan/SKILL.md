@@ -169,7 +169,9 @@ const { data: created } = await client.simulationRunPlan.create({
   maxSimulationDurationSeconds: 300,
   agentEndpoints: [{ id: endpointId }],
   metrics: [
-    { slug: billVarianceGate.slug, minPassRate: 95 }, // business outcome: threshold from configure-metrics
+    // A business outcome: the threshold created in configure-metrics step 4 on a
+    // "bill variance explained correctly" judge. 95 is an example bar.
+    { slug: billVarianceThresholdSlug, minPassRate: 95 },
     { slug: 'agent_expectations_check' },
     { slug: 'scenario_adherence_check' },
     { slug: 'instruction_follow_check' },

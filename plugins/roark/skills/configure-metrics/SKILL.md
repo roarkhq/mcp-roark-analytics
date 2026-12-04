@@ -139,10 +139,12 @@ with `{ operator, value }`; `value` is always a string. The SDK has **no method*
 for it: use `client.post` with the same client (same bearer token), or plain HTTP.
 
 ```ts
-const { data: gate } = await client.post(`/v1/metric/definitions/${m.slug}/thresholds`, {
-  body: { operator: 'EQUALS', value: 'true' }, // passes when the answer is "Transferred"
-})
-// gate: a THRESHOLD definition, slug `<source slug>_<value>`
+// The body comes back wrapped in `data`; the type parameter keeps the sandbox's type check happy.
+const { data: gate } = await client.post<{ data: { id: string; slug: string } }>(
+  `/v1/metric/definitions/${m.slug}/thresholds`,
+  { body: { operator: 'EQUALS', value: 'true' } }, // passes when the answer is "Transferred"
+)
+// gate: a THRESHOLD definition. Attach it by gate.slug or gate.id; don't build the slug yourself.
 // curl -X POST https://api.roark.ai/v1/metric/definitions/<slug>/thresholds \
 //   -H "Authorization: Bearer $ROARK_API_BEARER_TOKEN" -H 'Content-Type: application/json' \
 //   -d '{"operator":"EQUALS","value":"true"}'
@@ -158,7 +160,8 @@ The threshold passes when the comparison holds, so fit it to the metric:
 
 **4c. Attach the threshold to the run plan.** It pulls in its source metric,
 like a shipped check. `minPassRate` (0-100, default 80) is the share of the
-run's calls that must pass it:
+run's calls that must pass it; the 95 below is an example, so set the bar with
+the customer:
 
 ```ts
 metrics: [

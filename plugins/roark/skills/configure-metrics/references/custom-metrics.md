@@ -37,14 +37,18 @@ const { data: m } = await client.metric.createDefinition({
 })
 
 // 2. The threshold. No SDK method: POST through the same client (same bearer token).
-const { data: gate } = await client.post(`/v1/metric/definitions/${m.slug}/thresholds`, {
-  body: { operator: 'EQUALS', value: 'true' }, // value is a string
-})
+const { data: gate } = await client.post<{ data: { id: string; slug: string } }>(
+  `/v1/metric/definitions/${m.slug}/thresholds`,
+  { body: { operator: 'EQUALS', value: 'true' } }, // value is a string
+)
 
 // 3. Attach the threshold (its source comes with it) to every plan in the suite.
 await client.simulationRunPlan.create({
   /* ... */
-  metrics: [{ slug: gate.slug, minPassRate: 100 }, { slug: 'instruction_follow_check' }],
+  metrics: [
+    { slug: gate.slug, minPassRate: 100 }, // example bar: verification has no tolerance here
+    { slug: 'instruction_follow_check' },
+  ],
 })
 ```
 
