@@ -1,5 +1,12 @@
 # Changelog
 
+## [6.38.1](https://github.com/roarkhq/mcp-roark-analytics/compare/v6.38.0...v6.38.1) (2026-12-04)
+
+
+### Documentation
+
+* **skills:** business metrics as custom metrics with thresholds, not agent expectations ([#389](https://github.com/roarkhq/mcp-roark-analytics/issues/389)) ([1dd6f84](https://github.com/roarkhq/mcp-roark-analytics/commit/1dd6f84404120cd604f2666e9ccafefebb5b018e))
+
 ## [6.38.0](https://github.com/roarkhq/mcp-roark-analytics/compare/v6.37.0...v6.38.0) (2026-12-03)
 
 
