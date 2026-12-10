@@ -1055,6 +1055,30 @@ export const sdkMethods: SdkMethod[] = [
     httpPath: '/v1/phone-number/available',
   },
   {
+    clientCallName: 'client.phoneNumber.refreshVerification',
+    fullyQualifiedName: 'phoneNumber.refreshVerification',
+    httpMethod: 'post',
+    httpPath: '/v1/phone-number/{phoneNumberId}/refresh-verification',
+  },
+  {
+    clientCallName: 'client.phoneNumberEndUser.create',
+    fullyQualifiedName: 'phoneNumberEndUser.create',
+    httpMethod: 'post',
+    httpPath: '/v1/phone-number/end-user',
+  },
+  {
+    clientCallName: 'client.phoneNumberEndUser.createDocumentUpload',
+    fullyQualifiedName: 'phoneNumberEndUser.createDocumentUpload',
+    httpMethod: 'post',
+    httpPath: '/v1/phone-number/end-user/document-upload',
+  },
+  {
+    clientCallName: 'client.phoneNumberEndUser.get',
+    fullyQualifiedName: 'phoneNumberEndUser.get',
+    httpMethod: 'get',
+    httpPath: '/v1/phone-number/end-user',
+  },
+  {
     clientCallName: 'client.agentPrompt.update',
     fullyQualifiedName: 'agentPrompt.update',
     httpMethod: 'put',
