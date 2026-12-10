@@ -272,6 +272,7 @@ const fuse = new Fuse(
     'client.agent.list',
     'client.agent.update',
     'client.agentEndpoint.create',
+    'client.agentEndpoint.delete',
     'client.agentEndpoint.getByID',
     'client.agentEndpoint.list',
     'client.agentEndpoint.update',
