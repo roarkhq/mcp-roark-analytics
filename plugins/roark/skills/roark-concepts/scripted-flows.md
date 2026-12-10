@@ -96,9 +96,9 @@ agent does not say the expected line. Each unmatched utterance is an attempt:
 `RESPOND` once in character without moving on, or `SAY` a fixed `sayLine`), and
 `then` runs when attempts reach `maxAttempts` or the agent stays silent for
 `waitSeconds` (`HANG_UP` ends the call with ended reason `SCRIPT_DIVERGED`,
-`HANG_UP_INVALIDATE` ends it the same way and invalidates the run: the call keeps
-its transcript and recording but is scored by nothing and excluded from the run's
-totals, hidden in the run list behind "Show invalidated runs", `MOVE_ON` advances
+`HANG_UP_INVALIDATE` ends it the same way and invalidates the call: the call keeps
+its transcript and recording but is scored by nothing and left out of the run's
+totals, listed under "Show N invalidated calls" on the run page, `MOVE_ON` advances
 anyway, `ADAPT` hands the rest of the call to loose behaviour). Unset means stay
 silent, 3 attempts, hang up. The flow's policy is the default for every agent
 step; an `AGENT_TURN` step can carry its own `offScriptPolicy`, which replaces it
