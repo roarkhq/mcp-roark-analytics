@@ -1007,6 +1007,12 @@ export const sdkMethods: SdkMethod[] = [
     httpPath: '/v1/agent/endpoint',
   },
   {
+    clientCallName: 'client.agentEndpoint.delete',
+    fullyQualifiedName: 'agentEndpoint.delete',
+    httpMethod: 'delete',
+    httpPath: '/v1/agent/endpoint/{endpointId}',
+  },
+  {
     clientCallName: 'client.agentEndpoint.getByID',
     fullyQualifiedName: 'agentEndpoint.getByID',
     httpMethod: 'get',
