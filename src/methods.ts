@@ -1103,6 +1103,12 @@ export const sdkMethods: SdkMethod[] = [
     httpPath: '/v1/agent/{agentId}/prompts/{promptId}/versions',
   },
   {
+    clientCallName: 'client.agentTimeline.get',
+    fullyQualifiedName: 'agentTimeline.get',
+    httpMethod: 'get',
+    httpPath: '/v1/agent/{agentId}/timeline',
+  },
+  {
     clientCallName: 'client.agentVersion.list',
     fullyQualifiedName: 'agentVersion.list',
     httpMethod: 'get',
