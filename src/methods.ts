@@ -857,6 +857,12 @@ export const sdkMethods: SdkMethod[] = [
     httpPath: '/v1/autoimprove/job/{jobId}/promote',
   },
   {
+    clientCallName: 'client.autoimproveJob.rollback',
+    fullyQualifiedName: 'autoimproveJob.rollback',
+    httpMethod: 'post',
+    httpPath: '/v1/autoimprove/job/{jobId}/rollback',
+  },
+  {
     clientCallName: 'client.autoimproveJob.sendGuidance',
     fullyQualifiedName: 'autoimproveJob.sendGuidance',
     httpMethod: 'post',

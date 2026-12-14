@@ -249,6 +249,7 @@ const fuse = new Fuse(
     'client.autoimproveJob.getByID',
     'client.autoimproveJob.list',
     'client.autoimproveJob.promote',
+    'client.autoimproveJob.rollback',
     'client.autoimproveJob.sendGuidance',
     'client.customerFlow.create',
     'client.customerFlow.delete',
