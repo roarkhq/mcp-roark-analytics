@@ -69,17 +69,18 @@ iteration, against one agent endpoint). Every rule below holds per sequence run.
   declined, the agent never spoke, the call hit its maximum duration, it was
   invalidated, timed out or cancelled. Under `STOP` the remaining steps of that
   sequence run are skipped and never dial. Under `CONTINUE` they run anyway. A
-  no-response retry is the same step, so the sequence waits for its last
-  attempt before deciding.
+  step is retried only when the agent never spoke: that retry is the same step,
+  so the sequence waits for its last attempt before deciding. A step invalidated
+  for any other reason is decided when its call ends, and is not retried.
 
 ## Counting calls
 
 A sequence has customers x steps x iterations test cases per agent endpoint.
 Three customers through three steps with four iterations is 36 test cases.
 Steps skipped after a stop place no call, so a run can place fewer calls than it
-has test cases. No-response retries can place more: with
-`maxNoResponseRetries` on, a step whose agent never spoke is called again, up to
-that many extra calls per test case (see the run-plans concept).
+has test cases. Retries can place more: with `maxInvalidatedRetries` on, a step
+where the agent never spoke is called again, up to that many extra calls per
+test case (see the run-plans concept).
 
 ## How a run reports sequences
 
