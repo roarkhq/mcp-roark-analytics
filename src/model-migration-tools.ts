@@ -6,10 +6,13 @@
 // (app-roark-analytics#4912) one route each, through the SDK client's own get, post and put, so
 // they need no SDK release with model migration methods and run the same on every line.
 //
-// Every route needs two flags on the project, reads included, and starting, uploading, changing
-// the cap and continuing need a credential that acts as a person. The connector lists these tools
-// whatever the flags, so a refusal for a missing flag is turned into a sentence an agent can pass
-// on, rather than a bare 403.
+// Every route needs two flags on the project, reads included. Uploading, starting, changing the cap
+// and continuing need a credential that acts as a person: a personal API key, or the project key
+// this connector received at consent, which acts as the person who consented while they may still
+// update agents in the project (app-roark-analytics#4921). Every write also needs WRITE access and
+// agent:update, which a consent with the defaults (READ, no permissions) lacks. The connector lists
+// these tools whatever the flags and the consent, so each of those refusals is turned into a
+// sentence an agent can pass on, rather than a bare 403.
 
 import { APIError, type Roark } from '@roarkanalytics/sdk';
 import { Tool } from '@modelcontextprotocol/sdk/types.js';
@@ -42,6 +45,7 @@ const MAX_BYTE_COUNT = 250 * 1024 * 1024;
 const DEFAULT_FILE_PATH = './recorded-requests.ndjson';
 
 type JsonSchema = Tool['inputSchema'];
+type Operation = 'read' | 'write';
 type Handler = (reqContext: McpRequestContext, args: Record<string, unknown>) => Promise<unknown>;
 
 // ── Refusals ────────────────────────────────────────────────────────────────────────────────────
@@ -57,7 +61,7 @@ const PLAIN_REFUSALS: Record<string, string> = {
   model_migration_run_not_enabled:
     'This project may not run model migrations itself, so the model migration tools cannot be used in it, reads included. Roark switches this on per project or organization; the customer can ask Roark to turn it on.',
   model_migration_personal_credential_required:
-    'This connection holds a project credential. Uploading recorded requests, starting a migration, changing its cap and continuing it each need a credential that acts as a person, because the migration records who did it. Do these in the Roark app, on the Model migrations page. The connector can do them only after Roark switches the organization to personal credentials and the customer then reconnects it.',
+    'Uploading recorded requests, starting a migration, changing its cap and continuing it are recorded as done by a person, so they need a credential that acts as one: a personal API key with write access, or the credential this connector received when someone signed it in. This connection holds neither, or the person who signed it in may no longer update agents in this project: they left it or its organization, are now a viewer, or lost the agent update permission. Someone who may update agents in the project signs the connector in again.',
   model_migration_billing_not_enforced:
     'Runs cannot be charged to this organization yet, so a migration cannot start, continue or raise its cap. Roark has to set up billing for model migrations first; the customer can ask Roark.',
   model_migration_charge_not_set:
@@ -66,6 +70,19 @@ const PLAIN_REFUSALS: Record<string, string> = {
     "The organization's Roark credit does not cover the cap. Lower spendCapUsdMicros, or the customer adds credit. estimate_model_migration shows creditBalanceUsdMicros to a credential that can read billing.",
   model_migration_already_running:
     'Another migration of this project has not ended, and a project runs one at a time. list_model_migrations shows it; wait for it to end, or stop it with stop_model_migration.',
+};
+
+/**
+ * A key without WRITE access or without the permission the route checks. The API's message says
+ * which, so it is kept. A write names the consent to redo, since a consent with the defaults is
+ * READ with no permissions.
+ */
+const INSUFFICIENT_PERMISSIONS = 'insufficient_permissions';
+
+const INSUFFICIENT_PERMISSIONS_TEXT: Record<Operation, string> = {
+  read: 'This connection may not read model migrations in this project: that needs the agent read permission (agent:read). The person who signed the connector in reconnects it and, on the consent page, grants the agent read permission. The model migration writes also need WRITE access with the agent update permission (agent:update).',
+  write:
+    'This connection may not change model migrations in this project. Every model migration write needs WRITE access and the agent update permission (agent:update), and a connector signed in with the defaults has READ access only. The person who signed the connector in reconnects it and, on the consent page, grants WRITE with the agent update permission. If it was granted, their role in the project may not allow updating agents, which a project owner can change.',
 };
 
 const refusalCode = (error: APIError): string | undefined => {
@@ -79,15 +96,25 @@ const detailsOf = (error: APIError): string => {
   return isRecord(body) && isRecord(body['details']) ? ` Details: ${JSON.stringify(body['details'])}` : '';
 };
 
+const apiMessageOf = (error: APIError): string => {
+  const body = error.error;
+  return isRecord(body) && typeof body['message'] === 'string' ? ` The API said: ${body['message']}` : '';
+};
+
 /** Runs a handler and words the refusals listed above; any other error keeps the API's message. */
 const plainRefusals =
-  (fn: Handler): Handler =>
+  (operation: Operation, fn: Handler): Handler =>
   async (reqContext, args) => {
     try {
       return await fn(reqContext, args);
     } catch (error) {
       if (error instanceof APIError) {
         const code = refusalCode(error);
+        if (code === INSUFFICIENT_PERMISSIONS) {
+          throw new Error(
+            `${INSUFFICIENT_PERMISSIONS_TEXT[operation]} (${code}, HTTP ${error.status})${apiMessageOf(error)}`,
+          );
+        }
         const plain = code ? PLAIN_REFUSALS[code] : undefined;
         if (plain) throw new Error(`${plain} (${code}, HTTP ${error.status})${detailsOf(error)}`);
       }
@@ -226,7 +253,7 @@ const withUploadSteps = (response: unknown, filePath: string): unknown => {
 
 // ── Metadata ────────────────────────────────────────────────────────────────────────────────────
 
-const meta = (operation: 'read' | 'write', httpMethod: 'get' | 'post' | 'put', path: string): Metadata => ({
+const meta = (operation: Operation, httpMethod: 'get' | 'post' | 'put', path: string): Metadata => ({
   resource: 'modelMigration',
   operation,
   tags: [],
@@ -244,7 +271,16 @@ const tool = (
   metadata: Metadata,
   fn: Handler,
 ): McpTool =>
-  defineTool(name, title, description, inputSchema, outputSchema, annotations, metadata, plainRefusals(fn));
+  defineTool(
+    name,
+    title,
+    description,
+    inputSchema,
+    outputSchema,
+    annotations,
+    metadata,
+    plainRefusals(metadata.operation === 'write' ? 'write' : 'read', fn),
+  );
 
 const client = (reqContext: McpRequestContext, args: Record<string, unknown>): Roark =>
   scopedClient(reqContext, args);
@@ -253,6 +289,13 @@ const client = (reqContext: McpRequestContext, args: Record<string, unknown>): R
 
 const FLAGS_NOTE =
   ' Model migrations are switched on per project; in a project without them every model migration tool is refused, and the refusal says so.';
+
+const WRITE_NOTE =
+  ' Needs a connection signed in with WRITE access and the agent update permission (agent:update); a connector signed in with the defaults has READ access only.';
+
+const PERSON_NOTE =
+  WRITE_NOTE +
+  ' Roark records it as done by the person who signed the connector in, or who owns the personal API key, and refuses it once that person may no longer update agents in the project.';
 
 const MONEY_NOTE =
   " Amounts are in millionths of a dollar: 1000000 is $1, 120000000 is $120. It costs the organization's Roark credit: model cost plus Roark's charge, never more than the cap.";
@@ -433,6 +476,7 @@ export function modelMigrationTools(): McpTool[] {
       'create_replay_set',
       'Create replay set',
       "Makes a set of recorded model requests in a Roark project and returns a signed link to upload its file to, with the method, the exact headers, and a ready curl command. It does not send the file: the file is the customer's, newline-delimited JSON with one recorded request per line, and has to be sent from where it is, with curl from a shell or by the user. Then submit_replay_set. Instead, the file can be uploaded in the Roark app on the Model migrations page, and a migration started here on that set. The requests are sent to the models exactly as uploaded, so the file must hold no caller details." +
+        PERSON_NOTE +
         FLAGS_NOTE,
       objectSchema(
         {
@@ -472,6 +516,7 @@ export function modelMigrationTools(): McpTool[] {
       'submit_replay_set',
       'Submit replay set',
       'Says the file of a replay set has been uploaded to its link, and asks Roark to check it, once. The set goes to CHECKING; read it with get_replay_set until it is READY or REFUSED. Refused when nothing of the declared size reached the link, or the set was already submitted.' +
+        WRITE_NOTE +
         FLAGS_NOTE,
       objectSchema(
         {
@@ -495,6 +540,7 @@ export function modelMigrationTools(): McpTool[] {
       'Starts a paid model migration in a Roark project: Roark replays a READY replay set on the model in use and on each candidate at the model providers, compares what they do, and writes a result. Before it: list_migration_models, a READY set, and estimate_model_migration with the same choices, whose problems must be empty. Show the customer the estimate and the cap, and ask them to confirm that the file holds no caller details (such as names, phone numbers or account numbers), since the requests go to the providers exactly as uploaded. Set noCallerDetailsConfirmed true only after they confirm it.' +
         MONEY_NOTE +
         ' A project runs one migration at a time. Returns the migration; follow it with get_model_migration.' +
+        PERSON_NOTE +
         FLAGS_NOTE,
       objectSchema(
         {
@@ -538,6 +584,7 @@ export function modelMigrationTools(): McpTool[] {
       'stop_model_migration',
       'Stop model migration',
       'Stops a model migration Roark is running. No further call is paid for once this returns. Afterwards it can be continued (run.canContinue) or finished with what it has (run.canFinish). A migration that has already ended is returned as it is.' +
+        WRITE_NOTE +
         FLAGS_NOTE,
       objectSchema({ project: projectProperty, migrationId: migrationIdProperty }, ['migrationId']),
       schemas.migration,
@@ -551,6 +598,7 @@ export function modelMigrationTools(): McpTool[] {
       'Set model migration spend cap',
       "Changes the spending cap of a model migration that has not ended, up or down. The next call it makes is held to the new cap. A higher cap lets it spend more of the organization's Roark credit, so confirm the new cap with the customer. To carry on a migration that already stopped at its cap, use continue_model_migration with a higher cap instead." +
         ' Amounts are in millionths of a dollar: 1000000 is $1.' +
+        PERSON_NOTE +
         FLAGS_NOTE,
       objectSchema(
         {
@@ -577,6 +625,7 @@ export function modelMigrationTools(): McpTool[] {
       'Continue model migration',
       'Carries on a model migration that stopped at its spending cap or time limit, was stopped, or failed, when run.canContinue is true. What it has done is kept and not paid for twice. It makes more paid calls at the model providers, so confirm the cap with the customer.' +
         MONEY_NOTE +
+        PERSON_NOTE +
         FLAGS_NOTE,
       objectSchema(
         {
@@ -601,6 +650,7 @@ export function modelMigrationTools(): McpTool[] {
       'finish_model_migration',
       'Finish model migration',
       'Writes the result of a stopped model migration from what it has done, when run.canFinish is true, and makes no more calls, so it charges nothing. The migration ends COMPLETED; a setting that did not answer every request is shown as not run. Read it with get_model_migration until its status is COMPLETED.' +
+        WRITE_NOTE +
         FLAGS_NOTE,
       objectSchema({ project: projectProperty, migrationId: migrationIdProperty }, ['migrationId']),
       schemas.migration,

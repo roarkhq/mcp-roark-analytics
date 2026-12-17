@@ -283,15 +283,85 @@ describe('model migration tools: refusals', () => {
     }
   });
 
-  it('says a project credential cannot start a migration, and what to do', async () => {
-    const { result } = await run('start_model_migration', modelMigrationInputs['start_model_migration']!, {
-      status: 403,
-      body: refusal('model_migration_personal_credential_required', 'Starting a model migration needs ...'),
-    });
-    expect(text(result)).toMatch(/This connection holds a project credential/);
-    expect(text(result)).toMatch(/Do these in the Roark app/);
-    expect(text(result)).toMatch(/after Roark switches the organization to personal credentials/);
-    expect(text(result)).not.toMatch(/Reconnect the Roark connector as a person/);
+  it.each([
+    'create_replay_set',
+    'start_model_migration',
+    'set_model_migration_spend_cap',
+    'continue_model_migration',
+  ])(
+    'says %s needs a credential that acts as a person, without sending the customer to the app',
+    async (name) => {
+      const { result } = await run(name, modelMigrationInputs[name]!, {
+        status: 403,
+        body: refusal(
+          'model_migration_personal_credential_required',
+          'Starting a model migration needs a credential that acts as a person: ...',
+        ),
+      });
+      expect(result.isError).toBe(true);
+      expect(text(result)).toMatch(
+        /a personal API key with write access, or the credential this connector received when someone signed it in/,
+      );
+      expect(text(result)).toMatch(/may no longer update agents in this project/);
+      expect(text(result)).toMatch(/signs the connector in again/);
+      expect(text(result)).toContain('(model_migration_personal_credential_required, HTTP 403)');
+      expect(text(result)).not.toMatch(/Roark app|Model migrations page|switches the organization/);
+    },
+  );
+
+  it.each([
+    ['This API key does not have write permissions. Please use an API key with write scope.'],
+    ["This API key does not have the 'agent:update' permission. Contact your project owner to enable it."],
+  ])('on a write, says to reconnect granting WRITE with agent update, and keeps "%s"', async (message) => {
+    for (const name of ['create_replay_set', 'start_model_migration', 'stop_model_migration']) {
+      const { result } = await run(name, modelMigrationInputs[name]!, {
+        status: 403,
+        body: refusal('insufficient_permissions', message),
+      });
+      expect(result.isError).toBe(true);
+      expect(text(result)).toMatch(/a connector signed in with the defaults has READ access only/);
+      expect(text(result)).toMatch(
+        /reconnects it and, on the consent page, grants WRITE with the agent update permission/,
+      );
+      expect(text(result)).toContain('(insufficient_permissions, HTTP 403)');
+      expect(text(result)).toContain(`The API said: ${message}`);
+    }
+  });
+
+  it('on a read, names the agent read permission rather than WRITE', async () => {
+    const message =
+      "This API key does not have the 'agent:read' permission. Contact your project owner to enable it.";
+    for (const name of ['list_model_migrations', 'estimate_model_migration']) {
+      const { result } = await run(name, modelMigrationInputs[name] ?? {}, {
+        status: 403,
+        body: refusal('insufficient_permissions', message),
+      });
+      expect(text(result)).toMatch(/may not read model migrations in this project/);
+      expect(text(result)).toMatch(/agent:read/);
+      expect(text(result)).not.toMatch(/may not change model migrations/);
+      expect(text(result)).toContain(`The API said: ${message}`);
+    }
+  });
+
+  it('tells the writes what consent they need, and the person-recorded ones who they act as', () => {
+    for (const name of ['submit_replay_set', 'stop_model_migration', 'finish_model_migration']) {
+      const { description } = toolByName(name).tool;
+      expect(description).toMatch(/WRITE access and the agent update permission \(agent:update\)/);
+      expect(description).not.toMatch(/person who signed the connector in/);
+    }
+    for (const name of [
+      'create_replay_set',
+      'start_model_migration',
+      'set_model_migration_spend_cap',
+      'continue_model_migration',
+    ]) {
+      const { description } = toolByName(name).tool;
+      expect(description).toMatch(/WRITE access and the agent update permission \(agent:update\)/);
+      expect(description).toMatch(/done by the person who signed the connector in/);
+    }
+    for (const name of ['list_model_migrations', 'estimate_model_migration']) {
+      expect(toolByName(name).tool.description).not.toMatch(/WRITE access/);
+    }
   });
 
   it('passes on the details a refusal carries', async () => {
