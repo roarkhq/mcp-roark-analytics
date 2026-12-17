@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.44.9](https://github.com/roarkhq/mcp-roark-analytics/compare/v4.44.8...v4.44.9) (2026-12-17)
+
+
+### Features
+
+* **mcp:** on the OAuth connector, the model migration tools (and their instruction sentence) are listed only for a credential that reaches a project where customer-api's `GET /v1/projects` reports `modelMigrationsAvailable`; a pinned connector needs its own project. The answer is kept five minutes per credential, and a failed read hides the tools and is asked again after thirty seconds. Local and non-OAuth servers follow the option alone.
+
 ## [4.44.8](https://github.com/roarkhq/mcp-roark-analytics/compare/v4.44.7...v4.44.8) (2026-12-17)
 
 
