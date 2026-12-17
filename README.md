@@ -165,7 +165,11 @@ The model migration tools (`src/model-migration-tools.ts`) are off unless the se
 with `--model-migration-tools` or `MCP_SERVER_MODEL_MIGRATION_TOOLS=true`. A query string or
 header cannot turn them on. When on, the directory surface also lists replay sets, estimates,
 and starts, follows, stops, continues and finishes model migrations. Those tools call
-`/v1/model-migration` and are refused in projects without model migrations switched on.
+`/v1/model-migration` and are refused in projects without model migrations switched on. Every
+write needs a connection signed in with WRITE access and the `agent:update` permission; a consent
+with the defaults is READ only. Uploading, starting, changing the cap and continuing are recorded
+as done by the person who signed the connector in, and are refused once that person may no longer
+update agents in the project.
 
 The access token the authorization server issues **is a Roark API key**: it is minted on the
 consent page with the permissions the user picked (same picker as the CLI login), expires, and
