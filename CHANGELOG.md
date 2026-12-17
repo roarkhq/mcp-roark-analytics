@@ -1,5 +1,12 @@
 # Changelog
 
+## [6.59.1](https://github.com/roarkhq/mcp-roark-analytics/compare/v6.59.0...v6.59.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* **deps:** require @roarkanalytics/sdk ^11.0.0 so every tool resolves ([#436](https://github.com/roarkhq/mcp-roark-analytics/issues/436)) ([17a21bd](https://github.com/roarkhq/mcp-roark-analytics/commit/17a21bdf2fe590c97d6112c11f9b6d97b60cc9f7))
+
 ## [6.59.0](https://github.com/roarkhq/mcp-roark-analytics/compare/v6.58.0...v6.59.0) (2026-12-17)
 
 
