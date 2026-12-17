@@ -157,6 +157,8 @@ export function parseCLIOptions(): CLIOptions {
       default: 'stdio',
       description: 'What transport to use; stdio for local servers or http for remote servers',
     })
+    // Read from MCP_SERVER_MODEL_MIGRATION_TOOLS as well, by `.env('MCP_SERVER')` below, which maps
+    // every option to an MCP_SERVER_-prefixed variable. Infra sets that variable on the hosted server.
     .option('model-migration-tools', {
       type: 'boolean',
       default: false,
