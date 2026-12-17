@@ -10,7 +10,8 @@ import {
 import { ClientOptions } from '@roarkanalytics/sdk';
 import Roark from '@roarkanalytics/sdk';
 import { codeTool } from './code-tool';
-import { DIRECTORY_SERVER_INSTRUCTIONS, directoryTools } from './directory-tools';
+import { directoryServerInstructions, directoryTools } from './directory-tools';
+import { modelMigrationTools as modelMigrationToolList } from './model-migration-tools';
 import docsSearchTool from './docs-search-tool';
 import { setLocalSearch } from './docs-search-tool';
 import { LocalDocsSearch } from './local-docs-search';
@@ -24,10 +25,12 @@ export const newMcpServer = async ({
   stainlessApiKey,
   customInstructionsPath,
   toolSurface,
+  modelMigrationTools,
 }: {
   stainlessApiKey?: string | undefined;
   customInstructionsPath?: string | undefined;
   toolSurface?: McpOptions['toolSurface'] | undefined;
+  modelMigrationTools?: McpOptions['modelMigrationTools'];
 }) =>
   new McpServer(
     {
@@ -49,7 +52,7 @@ export const newMcpServer = async ({
       // not expose, and the directory reviews that kind of instruction.
       instructions:
         toolSurface === 'directory' ?
-          DIRECTORY_SERVER_INSTRUCTIONS
+          directoryServerInstructions({ modelMigrationTools })
         : await getInstructions({ stainlessApiKey, customInstructionsPath }),
       capabilities: { tools: {}, logging: {} },
     },
@@ -237,6 +240,8 @@ export function selectTools(options?: McpOptions): McpTool[] {
     // endpoint is the one Claude reviews, and a query or header that re-enabled
     // arbitrary SDK code would put a mixed read/write tool back in front of it.
     includedTools.push(...directoryTools());
+    // Dark until the process is started with the option: see McpOptions.modelMigrationTools.
+    if (options?.modelMigrationTools === true) includedTools.push(...modelMigrationToolList());
   } else if (options?.includeCodeTool ?? true) {
     includedTools.push(
       codeTool({

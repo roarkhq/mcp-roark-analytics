@@ -8,6 +8,7 @@ export const launchStdioServer = async (mcpOptions: McpOptions) => {
     stainlessApiKey: mcpOptions.stainlessApiKey,
     customInstructionsPath: mcpOptions.customInstructionsPath,
     toolSurface: toolSurfaceFor(mcpOptions),
+    modelMigrationTools: mcpOptions.modelMigrationTools,
   });
 
   await initMcpServer({ server, mcpOptions, stainlessApiKey: mcpOptions.stainlessApiKey });

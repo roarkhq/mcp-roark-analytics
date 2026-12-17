@@ -1,0 +1,664 @@
+// Model migration tools for the directory surface (the hosted OAuth connector). Not generated.
+//
+// A model migration checks whether an agent can move to other LLMs: Roark replays a set of the
+// agent's recorded model requests on the model in use and on each candidate, compares what they
+// do, and writes a result. These tools call the /v1/model-migration routes of customer-api
+// (app-roark-analytics#4912) one route each, through the SDK client's own get, post and put, so
+// they need no SDK release with model migration methods and run the same on every line.
+//
+// Every route needs two flags on the project, reads included. Uploading, starting, changing the cap
+// and continuing need a credential that acts as a person: a personal API key, or the project key
+// this connector received at consent, which acts as the person who consented while they may still
+// update agents in the project (app-roark-analytics#4921). Every write also needs WRITE access and
+// agent:update. The consent page starts from full access, which has both, so a key lacks them only
+// when they were taken off at consent. Consent itself needs a project admin. The connector lists
+// these tools whatever the flags and the consent, so each of those refusals is turned into a
+// sentence an agent can pass on, rather than a bare 403.
+
+import { APIError, type Roark } from '@roarkanalytics/sdk';
+import { Tool } from '@modelcontextprotocol/sdk/types.js';
+import { McpRequestContext, McpTool, Metadata } from './types';
+import {
+  ToolInputError,
+  defineTool,
+  isRecord,
+  objectSchema,
+  omitUndefined,
+  optionalString,
+  projectProperty,
+  readAnnotations,
+  requireEnum,
+  requireString,
+  scopedClient,
+  writeAnnotations,
+} from './directory-tools';
+import { modelMigrationOutputSchemas as schemas } from './model-migration-output-schemas';
+
+const BASE = '/v1/model-migration';
+const UUID_PATTERN = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+const PLATFORM_ANSWERS = ['YES', 'NO', 'NOT_KNOWN'] as const;
+const MAX_CANDIDATES = 6;
+const MAX_LIST_LIMIT = 50;
+/** The API's own limits: a whole number of millionths of a dollar above zero, at most $10,000. */
+const MAX_SPEND_CAP_USD_MICROS = 10_000_000_000;
+/** The API refuses a file over 250 MB before it signs a link. */
+const MAX_BYTE_COUNT = 250 * 1024 * 1024;
+const DEFAULT_FILE_PATH = './recorded-requests.ndjson';
+
+type JsonSchema = Tool['inputSchema'];
+type Operation = 'read' | 'write';
+type Handler = (reqContext: McpRequestContext, args: Record<string, unknown>) => Promise<unknown>;
+
+// ── Refusals ────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * What to tell the agent for a refusal it can act on. customer-api sends `{ type, code, message }`,
+ * with `details` for a few codes once #4912's error details land, so each line also says where to
+ * look for what the refusal leaves out.
+ */
+const PLAIN_REFUSALS: Record<string, string> = {
+  model_migration_not_enabled:
+    'Model migrations are not switched on for this project, so none of the model migration tools can be used in it. Roark switches them on per project or organization; the customer can ask Roark to turn them on.',
+  model_migration_run_not_enabled:
+    'This project may not run model migrations itself, so the model migration tools cannot be used in it, reads included. Roark switches this on per project or organization; the customer can ask Roark to turn it on.',
+  model_migration_personal_credential_required:
+    'Uploading recorded requests, starting a migration, changing its cap and continuing it are recorded as done by a person, so they need a credential that acts as one: a personal API key with write access, or the credential this connector received when someone signed it in. This connection holds neither, or the person who signed it in may no longer update agents in this project: they left it or its organization, are now a viewer, or lost the agent update permission. A project admin who may update agents signs the connector in again.',
+  model_migration_billing_not_enforced:
+    'Runs cannot be charged to this organization yet, so a migration cannot start, continue or raise its cap. Roark has to set up billing for model migrations first; the customer can ask Roark.',
+  model_migration_charge_not_set:
+    "Roark's charge for model migrations is not set for this organization yet, so a migration cannot start. The customer can ask Roark.",
+  model_migration_insufficient_credits:
+    "The organization's Roark credit does not cover the cap. Lower spendCapUsdMicros, or the customer adds credit. estimate_model_migration shows creditBalanceUsdMicros to a credential that can read billing.",
+  model_migration_already_running:
+    'Another migration of this project has not ended, and a project runs one at a time. list_model_migrations shows it; wait for it to end, or stop it with stop_model_migration.',
+};
+
+/**
+ * A key without WRITE access or without the permission the route checks. The API's message says
+ * which, so it is kept. The consent page starts from full access, so on a connector this means
+ * the grant was narrowed when it was signed in, or the person's role does not allow it.
+ */
+const INSUFFICIENT_PERMISSIONS = 'insufficient_permissions';
+
+const INSUFFICIENT_PERMISSIONS_TEXT: Record<Operation, string> = {
+  read: 'This connection may not read model migrations in this project: that needs the agent read permission (agent:read). A project admin signs the connector in again and, on the consent page, grants the agent read permission. The model migration writes also need WRITE access with the agent update permission (agent:update).',
+  write:
+    'This connection may not change model migrations in this project. Every model migration write needs WRITE access and the agent update permission (agent:update), and this connection has them only if they were granted when it was signed in. A project admin signs the connector in again and, on the consent page, grants WRITE with the agent update permission. If they were granted, the role in the project of the person who signed it in may not allow updating agents, which a project admin can change.',
+};
+
+const refusalCode = (error: APIError): string | undefined => {
+  const body = error.error;
+  return isRecord(body) && typeof body['code'] === 'string' ? body['code'] : undefined;
+};
+
+/** What the refusal names to act on, such as the migration holding the project, when it sends any. */
+const detailsOf = (error: APIError): string => {
+  const body = error.error;
+  return isRecord(body) && isRecord(body['details']) ? ` Details: ${JSON.stringify(body['details'])}` : '';
+};
+
+const apiMessageOf = (error: APIError): string => {
+  const body = error.error;
+  return isRecord(body) && typeof body['message'] === 'string' ? ` The API said: ${body['message']}` : '';
+};
+
+/** Runs a handler and words the refusals listed above; any other error keeps the API's message. */
+const plainRefusals =
+  (operation: Operation, fn: Handler): Handler =>
+  async (reqContext, args) => {
+    try {
+      return await fn(reqContext, args);
+    } catch (error) {
+      if (error instanceof APIError) {
+        const code = refusalCode(error);
+        if (code === INSUFFICIENT_PERMISSIONS) {
+          throw new Error(
+            `${INSUFFICIENT_PERMISSIONS_TEXT[operation]} (${code}, HTTP ${error.status})${apiMessageOf(error)}`,
+          );
+        }
+        const plain = code ? PLAIN_REFUSALS[code] : undefined;
+        if (plain) throw new Error(`${plain} (${code}, HTTP ${error.status})${detailsOf(error)}`);
+      }
+      throw error;
+    }
+  };
+
+// ── Inputs ──────────────────────────────────────────────────────────────────────────────────────
+
+const requireUuid = (args: Record<string, unknown>, key: string): string => {
+  const value = requireString(args, key);
+  if (!UUID_PATTERN.test(value)) throw new ToolInputError(`${key} must be a UUID.`);
+  return value;
+};
+
+const requireWholeNumber = (
+  args: Record<string, unknown>,
+  key: string,
+  { min, max }: { min: number; max: number },
+): number => {
+  const value = args[key];
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max) {
+    throw new ToolInputError(`${key} is required and must be a whole number from ${min} to ${max}.`);
+  }
+  return value;
+};
+
+const requireSpendCap = (args: Record<string, unknown>): number =>
+  requireWholeNumber(args, 'spendCapUsdMicros', { min: 1, max: MAX_SPEND_CAP_USD_MICROS });
+
+const optionalListLimit = (args: Record<string, unknown>): number | undefined =>
+  args['limit'] === undefined ?
+    undefined
+  : requireWholeNumber(args, 'limit', { min: 1, max: MAX_LIST_LIMIT });
+
+type Candidate = { model: string; reasoningEffort?: string | null };
+
+const requireCandidates = (args: Record<string, unknown>): Candidate[] => {
+  const value = args['candidates'];
+  if (!Array.isArray(value) || value.length === 0 || value.length > MAX_CANDIDATES) {
+    throw new ToolInputError(
+      `candidates is required: 1 to ${MAX_CANDIDATES} objects of { model, reasoningEffort }.`,
+    );
+  }
+  return value.map((entry, index) => {
+    if (!isRecord(entry)) throw new ToolInputError(`candidates[${index}] must be an object.`);
+    const model = entry['model'];
+    if (typeof model !== 'string' || model.length === 0) {
+      throw new ToolInputError(`candidates[${index}].model is required and must be a non-empty string.`);
+    }
+    const effort = entry['reasoningEffort'];
+    if (effort === undefined) return { model };
+    if (effort !== null && (typeof effort !== 'string' || effort.length === 0)) {
+      throw new ToolInputError(`candidates[${index}].reasoningEffort must be a non-empty string or null.`);
+    }
+    return { model, reasoningEffort: effort };
+  });
+};
+
+const requirePlatformAnswers = (args: Record<string, unknown>) => {
+  const value = args['platformAnswers'];
+  if (!isRecord(value)) {
+    throw new ToolInputError(
+      'platformAnswers is required: { apiFamilyMayChange, reasoningEffortPerPrompt }.',
+    );
+  }
+  return {
+    apiFamilyMayChange: requireEnum(value, 'apiFamilyMayChange', PLATFORM_ANSWERS),
+    reasoningEffortPerPrompt: requireEnum(value, 'reasoningEffortPerPrompt', PLATFORM_ANSWERS),
+  };
+};
+
+/** The choices an estimate and a start share. */
+const choicesBody = (args: Record<string, unknown>) => ({
+  replaySetId: requireUuid(args, 'replaySetId'),
+  currentModel: requireString(args, 'currentModel'),
+  candidates: requireCandidates(args),
+  platformAnswers: requirePlatformAnswers(args),
+});
+
+// ── Upload ──────────────────────────────────────────────────────────────────────────────────────
+
+/** Single-quotes a value for a POSIX shell. */
+const shellQuote = (value: string): string => `'${value.replace(/'/g, `'\\''`)}'`;
+
+/**
+ * The PUT the upload link was signed for, as one command a person or an agent with a shell can run.
+ *
+ * Content-Length is left out on purpose: `--upload-file` sends the file's real size. The link is
+ * signed for exactly `byteCount` bytes, so a file of any other size is refused by the link. Sending
+ * the header as given would make curl announce `byteCount` and the store keep only that many bytes,
+ * so a wrong count would cut the file instead of failing.
+ */
+export const uploadCurlCommand = (
+  upload: { url: string; method: string; headers: Record<string, unknown> },
+  filePath: string,
+): string =>
+  [
+    'curl --fail-with-body',
+    `--request ${shellQuote(upload.method)}`,
+    ...Object.entries(upload.headers)
+      .filter(([name]) => name.toLowerCase() !== 'content-length')
+      .map(([name, value]) => `--header ${shellQuote(`${name}: ${String(value)}`)}`),
+    `--upload-file ${shellQuote(filePath)}`,
+    shellQuote(upload.url),
+  ].join(' ');
+
+/** The created set as the API returns it, with the command and the steps that follow. */
+const withUploadSteps = (response: unknown, filePath: string): unknown => {
+  if (!isRecord(response) || !isRecord(response['data'])) return response;
+  const { replaySet, upload } = response['data'];
+  // The link is signed for one PUT. Anything else is not a link this command can use, so the body
+  // goes back as the API sent it, without a command.
+  if (
+    !isRecord(upload) ||
+    typeof upload['url'] !== 'string' ||
+    upload['method'] !== 'PUT' ||
+    !isRecord(upload['headers'])
+  ) {
+    return response;
+  }
+  const method = 'PUT';
+  const replaySetId =
+    isRecord(replaySet) && typeof replaySet['id'] === 'string' ? replaySet['id'] : undefined;
+  return {
+    ...response,
+    curlCommand: uploadCurlCommand({ url: upload['url'], method, headers: upload['headers'] }, filePath),
+    nextSteps: [
+      `Send the whole file in one ${method} to upload.url with exactly upload.headers, before upload.expiresAt (15 minutes). curlCommand does that from a shell; curl sets Content-Length from the file, and a file that is not exactly byteCount bytes is refused. A client without a shell cannot send the file: give the command to the user to run.`,
+      `Then call submit_replay_set with replaySetId ${replaySetId ?? 'replaySet.id'}, and get_replay_set until its status is READY or REFUSED.`,
+      'Instead of this link, the file can be uploaded in the Roark app on the Model migrations page. A set uploaded there is in the same project, and list_replay_sets shows it here.',
+      'A set whose file is not submitted within an hour is removed.',
+    ],
+  };
+};
+
+// ── Metadata ────────────────────────────────────────────────────────────────────────────────────
+
+const meta = (operation: Operation, httpMethod: 'get' | 'post' | 'put', path: string): Metadata => ({
+  resource: 'modelMigration',
+  operation,
+  tags: [],
+  httpMethod,
+  httpPath: `${BASE}${path}`,
+});
+
+const tool = (
+  name: string,
+  title: string,
+  description: string,
+  inputSchema: JsonSchema,
+  outputSchema: NonNullable<Tool['outputSchema']>,
+  annotations: Tool['annotations'],
+  metadata: Metadata,
+  fn: Handler,
+): McpTool =>
+  defineTool(
+    name,
+    title,
+    description,
+    inputSchema,
+    outputSchema,
+    annotations,
+    metadata,
+    plainRefusals(metadata.operation, fn),
+  );
+
+const client = (reqContext: McpRequestContext, args: Record<string, unknown>): Roark =>
+  scopedClient(reqContext, args);
+
+// ── Shared descriptions ─────────────────────────────────────────────────────────────────────────
+
+const FLAGS_NOTE =
+  ' Model migrations are switched on per project; in a project without them every model migration tool is refused, and the refusal says so.';
+
+const WRITE_NOTE =
+  ' Needs WRITE access and the agent update permission (agent:update), granted when the connector was signed in; the consent page grants both unless they are taken off.';
+
+const PERSON_NOTE =
+  WRITE_NOTE +
+  ' Roark records it as done by the person who signed the connector in, or who owns the personal API key, and refuses it once that person may no longer update agents in the project.';
+
+const MONEY_NOTE =
+  " Amounts are in millionths of a dollar: 1000000 is $1, 120000000 is $120. It costs the organization's Roark credit: model cost plus Roark's charge, never more than the cap.";
+
+const migrationIdProperty = {
+  type: 'string' as const,
+  description: 'Model migration id (a UUID), from list_model_migrations or start_model_migration.',
+};
+
+const replaySetIdProperty = {
+  type: 'string' as const,
+  description:
+    'Replay set id (a UUID), from list_replay_sets or create_replay_set. Its status must be READY.',
+};
+
+const spendCapProperty = (description: string) => ({
+  type: 'integer' as const,
+  minimum: 1,
+  maximum: MAX_SPEND_CAP_USD_MICROS,
+  description: `${description} In millionths of a dollar (120000000 is $120), above zero and at most 10000000000 ($10,000).`,
+});
+
+const choicesProperties = {
+  replaySetId: replaySetIdProperty,
+  currentModel: {
+    type: 'string' as const,
+    description:
+      "The provider's name for the model the agent uses now, one list_migration_models marks canBeCurrent. Send model, never name.",
+  },
+  candidates: {
+    type: 'array' as const,
+    minItems: 1,
+    maxItems: MAX_CANDIDATES,
+    description:
+      'The settings to compare with the model in use: 1 to 6, each a different model or a different reasoning effort, from the models list_migration_models marks canBeTested.',
+    items: {
+      type: 'object' as const,
+      properties: {
+        model: { type: 'string' as const, description: "The provider's name for the model." },
+        reasoningEffort: {
+          type: ['string', 'null'] as const,
+          description:
+            "One of the model's reasoningEfforts, as the provider spells it, such as low. When omitted, the model's own default.",
+        },
+      },
+      required: ['model'],
+    },
+  },
+  platformAnswers: {
+    type: 'object' as const,
+    description:
+      'What the customer knows about the platform the agent runs on. Ask them; NOT_KNOWN is an answer, and a finding that rests on it becomes an open question of the result.',
+    properties: {
+      apiFamilyMayChange: {
+        type: 'string' as const,
+        enum: [...PLATFORM_ANSWERS],
+        description: 'May requests move between the Chat Completions and Responses APIs?',
+      },
+      reasoningEffortPerPrompt: {
+        type: 'string' as const,
+        enum: [...PLATFORM_ANSWERS],
+        description: 'Can reasoning effort be set for each prompt on its own?',
+      },
+    },
+    required: ['apiFamilyMayChange', 'reasoningEffortPerPrompt'],
+  },
+};
+
+const CHOICES_REQUIRED = ['replaySetId', 'currentModel', 'candidates', 'platformAnswers'];
+
+/**
+ * The model migration tools, in the order a customer meets them: what can be compared, the
+ * recorded requests, the estimate, the migrations, then the writes that start and steer a run.
+ */
+export function modelMigrationTools(): McpTool[] {
+  return [
+    tool(
+      'list_migration_models',
+      'List migration models',
+      'Lists the models a model migration can compare, for a Roark project. A model migration checks whether an agent can move to other LLMs by replaying its recorded model requests. Returns each model with canBeCurrent (can be named as the model in use), canBeTested (can be a candidate), its reasoningEfforts, and maxSettingCount. Read this before estimate_model_migration or start_model_migration.' +
+        FLAGS_NOTE,
+      objectSchema({ project: projectProperty }),
+      schemas.listModels,
+      readAnnotations('List migration models'),
+      meta('read', 'get', '/models'),
+      async (reqContext, args) => client(reqContext, args).get(`${BASE}/models`),
+    ),
+    tool(
+      'list_replay_sets',
+      'List replay sets',
+      "Lists a Roark project's sets of recorded model requests, newest first, whatever their status, including sets uploaded in the Roark app. A READY set can start any number of model migrations. Sets whose file was never submitted are left out." +
+        FLAGS_NOTE,
+      objectSchema({ project: projectProperty }),
+      schemas.listReplaySets,
+      readAnnotations('List replay sets'),
+      meta('read', 'get', '/replay-set'),
+      async (reqContext, args) => client(reqContext, args).get(`${BASE}/replay-set`),
+    ),
+    tool(
+      'get_replay_set',
+      'Get replay set',
+      'Returns one set of recorded model requests and what the check of its file found. status is AWAITING_UPLOAD (waiting for the file and submit_replay_set), CHECKING (being read; it can wait its turn, so ask again in a minute or so), READY (a migration can use it), or REFUSED (refusedReason and issues say why; fix the file and upload it as a new set).' +
+        FLAGS_NOTE,
+      objectSchema(
+        {
+          project: projectProperty,
+          replaySetId: {
+            ...replaySetIdProperty,
+            description: 'Replay set id (a UUID), from list_replay_sets or create_replay_set.',
+          },
+        },
+        ['replaySetId'],
+      ),
+      schemas.replaySet,
+      readAnnotations('Get replay set'),
+      meta('read', 'get', '/replay-set/{replaySetId}'),
+      async (reqContext, args) =>
+        client(reqContext, args).get(`${BASE}/replay-set/${requireUuid(args, 'replaySetId')}`),
+    ),
+    tool(
+      'estimate_model_migration',
+      'Estimate model migration',
+      'Works out what a model migration would cost with these choices, and what would stop it from starting. Takes the same choices as start_model_migration, minus the name, the confirmation and the cap. Calls no model, charges nothing and stores nothing. problems lists what stops a start; empty means it can start. totalHighUsdMicros is the most the run can be charged: use it as spendCapUsdMicros unless the customer wants it to stop sooner. Show the customer the cost before starting.' +
+        ' Amounts are in millionths of a dollar: 1000000 is $1.' +
+        FLAGS_NOTE,
+      objectSchema({ project: projectProperty, ...choicesProperties }, CHOICES_REQUIRED),
+      schemas.estimate,
+      readAnnotations('Estimate model migration'),
+      // A POST only because it takes a body: it stores nothing, so it is a read.
+      meta('read', 'post', '/estimate'),
+      async (reqContext, args) => {
+        const body = choicesBody(args);
+        return client(reqContext, args).post(`${BASE}/estimate`, { body });
+      },
+    ),
+    tool(
+      'list_model_migrations',
+      'List model migrations',
+      "Lists a Roark project's model migrations, newest first: runs Roark made and results it imported, each with its status, the models compared, and its verdict once it has one. get_model_migration returns one with its progress and result." +
+        FLAGS_NOTE,
+      objectSchema({
+        project: projectProperty,
+        after: {
+          type: 'string',
+          description:
+            'Paging cursor: pass pagination.nextCursor from the previous response to get the next page. Omit for the first page.',
+        },
+        limit: {
+          type: 'integer',
+          minimum: 1,
+          maximum: MAX_LIST_LIMIT,
+          description: 'Page size, 1 to 50. When omitted, 20.',
+        },
+      }),
+      schemas.listMigrations,
+      readAnnotations('List model migrations'),
+      meta('read', 'get', ''),
+      async (reqContext, args) => {
+        // The API's cursor is the id of the last migration on the page, and it refuses anything
+        // but a UUID (ListModelMigrationsQuerySchema in #4912). If that ever changes, so does this.
+        const after = args['after'] === undefined ? undefined : requireUuid(args, 'after');
+        const query = omitUndefined({ after, limit: optionalListLimit(args) });
+        return client(reqContext, args).get(BASE, { query });
+      },
+    ),
+    tool(
+      'get_model_migration',
+      'Get model migration',
+      'Returns one model migration in a Roark project. While status is PENDING or RUNNING, run says where it is: its stage, calls started and ended per stage and per model, and what it has spent against spendCapUsdMicros; ask again every minute or so until it ends. Once COMPLETED, result has the verdict, each part of the pipeline with its figures, and the open questions only the customer can answer, in the Roark app. A run that stopped at its cap or time limit, was stopped, or failed can be continued when run.canContinue is true, or finished with what it has when run.canFinish is true. An imported result has run null.' +
+        FLAGS_NOTE,
+      objectSchema({ project: projectProperty, migrationId: migrationIdProperty }, ['migrationId']),
+      schemas.migration,
+      readAnnotations('Get model migration'),
+      meta('read', 'get', '/{migrationId}'),
+      async (reqContext, args) => client(reqContext, args).get(`${BASE}/${requireUuid(args, 'migrationId')}`),
+    ),
+    tool(
+      'create_replay_set',
+      'Create replay set',
+      "Makes a set of recorded model requests in a Roark project and returns a signed link to upload its file to, with the method, the exact headers, and a ready curl command. It does not send the file: the file is the customer's, newline-delimited JSON with one recorded request per line, and has to be sent from where it is, with curl from a shell or by the user. Then submit_replay_set. Instead, the file can be uploaded in the Roark app on the Model migrations page, and a migration started here on that set. The requests are sent to the models exactly as uploaded, so the file must hold no caller details." +
+        PERSON_NOTE +
+        FLAGS_NOTE,
+      objectSchema(
+        {
+          project: projectProperty,
+          name: {
+            type: 'string',
+            description: 'What to call the set, such as the file name. Up to 200 characters.',
+          },
+          byteCount: {
+            type: 'integer',
+            minimum: 1,
+            maximum: MAX_BYTE_COUNT,
+            description:
+              'The exact size of the file in bytes, at most 250 MB (262144000). The link takes exactly this many bytes; wc -c gives it.',
+          },
+          filePath: {
+            type: 'string',
+            description: `Where the file is, used only to fill in curlCommand. Not sent to Roark. When omitted, ${DEFAULT_FILE_PATH}.`,
+          },
+        },
+        ['name', 'byteCount'],
+      ),
+      schemas.createReplaySet,
+      writeAnnotations('Create replay set'),
+      meta('write', 'post', '/replay-set'),
+      async (reqContext, args) => {
+        const body = {
+          name: requireString(args, 'name'),
+          byteCount: requireWholeNumber(args, 'byteCount', { min: 1, max: MAX_BYTE_COUNT }),
+        };
+        const filePath = optionalString(args, 'filePath') ?? DEFAULT_FILE_PATH;
+        const created = await client(reqContext, args).post(`${BASE}/replay-set`, { body });
+        return withUploadSteps(created, filePath);
+      },
+    ),
+    tool(
+      'submit_replay_set',
+      'Submit replay set',
+      'Says the file of a replay set has been uploaded to its link, and asks Roark to check it, once. The set goes to CHECKING; read it with get_replay_set until it is READY or REFUSED. Refused when nothing of the declared size reached the link, or the set was already submitted.' +
+        WRITE_NOTE +
+        FLAGS_NOTE,
+      objectSchema(
+        {
+          project: projectProperty,
+          replaySetId: {
+            ...replaySetIdProperty,
+            description: 'Replay set id (a UUID), from create_replay_set.',
+          },
+        },
+        ['replaySetId'],
+      ),
+      schemas.replaySet,
+      writeAnnotations('Submit replay set'),
+      meta('write', 'post', '/replay-set/{replaySetId}/submit'),
+      async (reqContext, args) =>
+        client(reqContext, args).post(`${BASE}/replay-set/${requireUuid(args, 'replaySetId')}/submit`),
+    ),
+    tool(
+      'start_model_migration',
+      'Start model migration',
+      'Starts a paid model migration in a Roark project: Roark replays a READY replay set on the model in use and on each candidate at the model providers, compares what they do, and writes a result. Before it: list_migration_models, a READY set, and estimate_model_migration with the same choices, whose problems must be empty. Show the customer the estimate and the cap, and ask them to confirm that the file holds no caller details (such as names, phone numbers or account numbers), since the requests go to the providers exactly as uploaded. Set noCallerDetailsConfirmed true only after they confirm it.' +
+        MONEY_NOTE +
+        ' A project runs one migration at a time. Returns the migration; follow it with get_model_migration.' +
+        PERSON_NOTE +
+        FLAGS_NOTE,
+      objectSchema(
+        {
+          project: projectProperty,
+          name: {
+            type: 'string',
+            description: 'Name for the migration, such as Move the payments agent. Up to 200 characters.',
+          },
+          ...choicesProperties,
+          noCallerDetailsConfirmed: {
+            type: 'boolean',
+            const: true,
+            description:
+              'true when the customer has confirmed that the recorded requests hold no caller details. Must be true: the start is refused otherwise.',
+          },
+          spendCapUsdMicros: spendCapProperty(
+            "The most the migration may cost the customer; it stops at it with what it has. Take it from the estimate's totalHighUsdMicros unless the customer wants a lower cap.",
+          ),
+        },
+        ['name', ...CHOICES_REQUIRED, 'noCallerDetailsConfirmed', 'spendCapUsdMicros'],
+      ),
+      schemas.migration,
+      writeAnnotations('Start model migration', { openWorld: true }),
+      meta('write', 'post', ''),
+      async (reqContext, args) => {
+        if (args['noCallerDetailsConfirmed'] !== true) {
+          throw new ToolInputError(
+            'noCallerDetailsConfirmed must be true. Ask the customer to confirm that the recorded requests hold no caller details, and set it only once they have.',
+          );
+        }
+        const body = {
+          name: requireString(args, 'name'),
+          ...choicesBody(args),
+          noCallerDetailsConfirmed: true,
+          spendCapUsdMicros: requireSpendCap(args),
+        };
+        return client(reqContext, args).post(BASE, { body });
+      },
+    ),
+    tool(
+      'stop_model_migration',
+      'Stop model migration',
+      'Stops a model migration Roark is running. No further call is paid for once this returns. Afterwards it can be continued (run.canContinue) or finished with what it has (run.canFinish). A migration that has already ended is returned as it is.' +
+        WRITE_NOTE +
+        FLAGS_NOTE,
+      objectSchema({ project: projectProperty, migrationId: migrationIdProperty }, ['migrationId']),
+      schemas.migration,
+      writeAnnotations('Stop model migration'),
+      meta('write', 'post', '/{migrationId}/cancel'),
+      async (reqContext, args) =>
+        client(reqContext, args).post(`${BASE}/${requireUuid(args, 'migrationId')}/cancel`),
+    ),
+    tool(
+      'set_model_migration_spend_cap',
+      'Set model migration spend cap',
+      "Changes the spending cap of a model migration that has not ended, up or down. The next call it makes is held to the new cap. A higher cap lets it spend more of the organization's Roark credit, so confirm the new cap with the customer. To carry on a migration that already stopped at its cap, use continue_model_migration with a higher cap instead." +
+        ' Amounts are in millionths of a dollar: 1000000 is $1.' +
+        PERSON_NOTE +
+        FLAGS_NOTE,
+      objectSchema(
+        {
+          project: projectProperty,
+          migrationId: migrationIdProperty,
+          spendCapUsdMicros: spendCapProperty(
+            'The new cap. Refused when below what a running migration has spent and holds.',
+          ),
+        },
+        ['migrationId', 'spendCapUsdMicros'],
+      ),
+      schemas.migration,
+      // A higher cap lets a running migration make more calls at the providers, as continue does.
+      writeAnnotations('Set model migration spend cap', { openWorld: true }),
+      meta('write', 'put', '/{migrationId}/spend-cap'),
+      async (reqContext, args) => {
+        const id = requireUuid(args, 'migrationId');
+        const body = { spendCapUsdMicros: requireSpendCap(args) };
+        return client(reqContext, args).put(`${BASE}/${id}/spend-cap`, { body });
+      },
+    ),
+    tool(
+      'continue_model_migration',
+      'Continue model migration',
+      'Carries on a model migration that stopped at its spending cap or time limit, was stopped, or failed, when run.canContinue is true. What it has done is kept and not paid for twice. It makes more paid calls at the model providers, so confirm the cap with the customer.' +
+        MONEY_NOTE +
+        PERSON_NOTE +
+        FLAGS_NOTE,
+      objectSchema(
+        {
+          project: projectProperty,
+          migrationId: migrationIdProperty,
+          spendCapUsdMicros: spendCapProperty(
+            'The cap to carry on with: the same as before, or higher for a migration that stopped at its cap. Refused when below what it has spent.',
+          ),
+        },
+        ['migrationId', 'spendCapUsdMicros'],
+      ),
+      schemas.migration,
+      writeAnnotations('Continue model migration', { openWorld: true }),
+      meta('write', 'post', '/{migrationId}/continue'),
+      async (reqContext, args) => {
+        const id = requireUuid(args, 'migrationId');
+        const body = { spendCapUsdMicros: requireSpendCap(args) };
+        return client(reqContext, args).post(`${BASE}/${id}/continue`, { body });
+      },
+    ),
+    tool(
+      'finish_model_migration',
+      'Finish model migration',
+      'Writes the result of a stopped model migration from what it has done, when run.canFinish is true, and makes no more calls, so it charges nothing. The migration ends COMPLETED; a setting that did not answer every request is shown as not run. Read it with get_model_migration until its status is COMPLETED.' +
+        WRITE_NOTE +
+        FLAGS_NOTE,
+      objectSchema({ project: projectProperty, migrationId: migrationIdProperty }, ['migrationId']),
+      schemas.migration,
+      writeAnnotations('Finish model migration'),
+      meta('write', 'post', '/{migrationId}/finish'),
+      async (reqContext, args) =>
+        client(reqContext, args).post(`${BASE}/${requireUuid(args, 'migrationId')}/finish`),
+    ),
+  ];
+}

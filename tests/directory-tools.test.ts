@@ -69,7 +69,8 @@ const call = async (tool: McpTool, args: Record<string, unknown>, project?: stri
   return { result, calls };
 };
 
-const directory = () => selectTools({ toolSurface: 'directory', codeExecutionMode: 'local' });
+const directory = () =>
+  selectTools({ toolSurface: 'directory', codeExecutionMode: 'local', modelMigrationTools: true });
 const codeSurface = () => selectTools({ toolSurface: 'code', codeExecutionMode: 'local' });
 
 const READS = [
@@ -86,6 +87,12 @@ const READS = [
   'list_personas',
   'list_customer_flows',
   'list_simulation_environments',
+  'list_migration_models',
+  'list_replay_sets',
+  'get_replay_set',
+  'estimate_model_migration',
+  'list_model_migrations',
+  'get_model_migration',
 ];
 
 const WRITES = [
@@ -94,7 +101,19 @@ const WRITES = [
   'create_persona',
   'create_customer_flow',
   'run_simulation',
+  'create_replay_set',
+  'submit_replay_set',
+  'start_model_migration',
+  'stop_model_migration',
+  'set_model_migration_spend_cap',
+  'continue_model_migration',
+  'finish_model_migration',
 ];
+
+// Reads that are a POST because they take a body, and store nothing.
+const READS_BY_POST = ['estimate_model_migration'];
+// Writes that replace one value, so they are a PUT.
+const WRITES_BY_PUT = ['set_model_migration_spend_cap'];
 
 describe('directory tool surface', () => {
   const tools = directory();
@@ -115,11 +134,17 @@ describe('directory tool surface', () => {
       if (metadata.operation === 'read') {
         expect(readOnly).toBe(true);
         expect(destructive).toBe(false);
-        expect(metadata.httpMethod).toBe('get');
+        expect([tool.name, metadata.httpMethod]).toEqual([
+          tool.name,
+          READS_BY_POST.includes(tool.name) ? 'post' : 'get',
+        ]);
       } else {
         expect(readOnly).toBe(false);
         expect(destructive).toBe(true);
-        expect(metadata.httpMethod).toBe('post');
+        expect([tool.name, metadata.httpMethod]).toEqual([
+          tool.name,
+          WRITES_BY_PUT.includes(tool.name) ? 'put' : 'post',
+        ]);
       }
     }
   });
