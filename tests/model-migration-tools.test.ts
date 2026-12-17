@@ -303,7 +303,7 @@ describe('model migration tools: refusals', () => {
         /a personal API key with write access, or the credential this connector received when someone signed it in/,
       );
       expect(text(result)).toMatch(/may no longer update agents in this project/);
-      expect(text(result)).toMatch(/signs the connector in again/);
+      expect(text(result)).toMatch(/A project admin who may update agents signs the connector in again/);
       expect(text(result)).toContain('(model_migration_personal_credential_required, HTTP 403)');
       expect(text(result)).not.toMatch(/Roark app|Model migrations page|switches the organization/);
     },
@@ -319,9 +319,10 @@ describe('model migration tools: refusals', () => {
         body: refusal('insufficient_permissions', message),
       });
       expect(result.isError).toBe(true);
-      expect(text(result)).toMatch(/a connector signed in with the defaults has READ access only/);
+      expect(text(result)).toMatch(/has them only if they were granted when it was signed in/);
+      expect(text(result)).not.toMatch(/defaults|READ access only/);
       expect(text(result)).toMatch(
-        /reconnects it and, on the consent page, grants WRITE with the agent update permission/,
+        /A project admin signs the connector in again and, on the consent page, grants WRITE with the agent update permission/,
       );
       expect(text(result)).toContain('(insufficient_permissions, HTTP 403)');
       expect(text(result)).toContain(`The API said: ${message}`);
@@ -361,6 +362,9 @@ describe('model migration tools: refusals', () => {
     }
     for (const name of ['list_model_migrations', 'estimate_model_migration']) {
       expect(toolByName(name).tool.description).not.toMatch(/WRITE access/);
+    }
+    for (const { tool } of modelMigrationTools()) {
+      expect(tool.description).not.toMatch(/defaults|READ access only/);
     }
   });
 

@@ -169,8 +169,9 @@ with `--model-migration-tools` or `MCP_SERVER_MODEL_MIGRATION_TOOLS=true`. A que
 header cannot turn them on. When on, the directory surface also lists replay sets, estimates,
 and starts, follows, stops, continues and finishes model migrations. Those tools call
 `/v1/model-migration` and are refused in projects without model migrations switched on. Every
-write needs a connection signed in with WRITE access and the `agent:update` permission; a consent
-with the defaults is READ only. Uploading, starting, changing the cap and continuing are recorded
+write needs WRITE access and the `agent:update` permission, granted when the connector was signed
+in; the consent page starts from full access, which has both, and consent needs a project admin.
+Uploading, starting, changing the cap and continuing are recorded
 as done by the person who signed the connector in, and are refused once that person may no longer
 update agents in the project.
 
