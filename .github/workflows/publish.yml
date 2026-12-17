@@ -41,7 +41,7 @@ concurrency:
 # `contents: write` for the GitHub release the bundle is attached to.
 # `id-token: write` lets npm publish through trusted publishing (OIDC); npm
 # falls back to NODE_AUTH_TOKEN when no trusted publisher is configured. The
-# package has published through its trusted publisher since 6.31.1, and npm
+# package has published through its trusted publisher since 6.28.0, and npm
 # refused this line's token publish of 4.44.8 (E404 on the PUT), so this line
 # needs the same as main (#361).
 permissions:
