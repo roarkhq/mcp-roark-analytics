@@ -1,5 +1,16 @@
 # Changelog
 
+## [4.44.8](https://github.com/roarkhq/mcp-roark-analytics/compare/v4.44.7...v4.44.8) (2026-12-17)
+
+
+### Features
+
+* **mcp:** model migration tools on the directory surface, off unless the server is started with `--model-migration-tools` or `MCP_SERVER_MODEL_MIGRATION_TOOLS=true`; with it off, the tools and instructions are those of 4.44.7
+
+### Build
+
+* **publish:** this line publishes only by a manual dispatch, under the `release-4.44` dist-tag, at the commit named in `commit`; the GitHub release targets that commit and is never marked Latest
+
 ## [4.44.7](https://github.com/roarkhq/mcp-roark-analytics/compare/v4.44.6...v4.44.7) (2026-12-01)
 
 
