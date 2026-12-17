@@ -204,7 +204,7 @@ describe('model migration tools: what they return', () => {
     const content = result.structuredContent as { curlCommand: string; nextSteps: string[]; data: unknown };
     expect(content.data).toEqual(createdReplaySet.data);
     expect(content.curlCommand).toBe(
-      "curl --fail-with-body --request PUT --header 'Content-Type: application/x-ndjson' --header 'Content-Length: 482113' --upload-file '/home/me/exports/payments agent.ndjson' " +
+      "curl --fail-with-body --request 'PUT' --header 'Content-Type: application/x-ndjson' --header 'Content-Length: 482113' --upload-file '/home/me/exports/payments agent.ndjson' " +
         `'${createdReplaySet.data.upload.url}'`,
     );
     const steps = content.nextSteps.join(' ');
@@ -231,7 +231,7 @@ describe('model migration tools: what they return', () => {
       "it's.ndjson",
     );
     expect(command).toBe(
-      `curl --fail-with-body --request PUT --header 'Content-Type: application/x-ndjson' --upload-file 'it'\\''s.ndjson' 'https://x.test/a?b=1&c='\\''2'\\'''`,
+      `curl --fail-with-body --request 'PUT' --header 'Content-Type: application/x-ndjson' --upload-file 'it'\\''s.ndjson' 'https://x.test/a?b=1&c='\\''2'\\'''`,
     );
   });
 });
