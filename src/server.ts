@@ -11,6 +11,7 @@ import { ClientOptions } from '@roarkanalytics/sdk';
 import Roark from '@roarkanalytics/sdk';
 import { codeTool } from './code-tool';
 import { DIRECTORY_SERVER_INSTRUCTIONS, directoryTools } from './directory-tools';
+import { modelMigrationTools } from './model-migration-tools';
 import docsSearchTool from './docs-search-tool';
 import { setLocalSearch } from './docs-search-tool';
 import { LocalDocsSearch } from './local-docs-search';
@@ -237,6 +238,7 @@ export function selectTools(options?: McpOptions): McpTool[] {
     // endpoint is the one Claude reviews, and a query or header that re-enabled
     // arbitrary SDK code would put a mixed read/write tool back in front of it.
     includedTools.push(...directoryTools());
+    includedTools.push(...modelMigrationTools());
   } else if (options?.includeCodeTool ?? true) {
     includedTools.push(
       codeTool({
