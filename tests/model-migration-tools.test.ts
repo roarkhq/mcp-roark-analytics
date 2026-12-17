@@ -2,6 +2,11 @@ import Roark from '@roarkanalytics/sdk';
 import { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/ajv-provider.js';
 import { configureLogger } from '../src/logger';
 import { modelMigrationTools, uploadCurlCommand } from '../src/model-migration-tools';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { DIRECTORY_SERVER_INSTRUCTIONS, directoryServerInstructions } from '../src/directory-tools';
+import { parseCLIOptions, parseQueryOptions } from '../src/options';
+import { newMcpServer, selectTools } from '../src/server';
 import { McpTool } from '../src/types';
 import {
   MIGRATION_ID,
@@ -204,7 +209,7 @@ describe('model migration tools: what they return', () => {
     const content = result.structuredContent as { curlCommand: string; nextSteps: string[]; data: unknown };
     expect(content.data).toEqual(createdReplaySet.data);
     expect(content.curlCommand).toBe(
-      "curl --fail-with-body --request 'PUT' --header 'Content-Type: application/x-ndjson' --header 'Content-Length: 482113' --upload-file '/home/me/exports/payments agent.ndjson' " +
+      "curl --fail-with-body --request 'PUT' --header 'Content-Type: application/x-ndjson' --upload-file '/home/me/exports/payments agent.ndjson' " +
         `'${createdReplaySet.data.upload.url}'`,
     );
     const steps = content.nextSteps.join(' ');
@@ -229,6 +234,12 @@ describe('model migration tools: what they return', () => {
 
     expect(result.isError).toBeUndefined();
     expect(result.structuredContent).toEqual(body);
+  });
+
+  it('leaves Content-Length out of the command, so curl sends the real size of the file', () => {
+    const command = uploadCurlCommand(createdReplaySet.data.upload, './f.ndjson');
+    expect(command).not.toMatch(/content-length/i);
+    expect(command).toContain("--header 'Content-Type: application/x-ndjson'");
   });
 
   it('quotes every part of the curl command for a POSIX shell', () => {
@@ -277,8 +288,10 @@ describe('model migration tools: refusals', () => {
       status: 403,
       body: refusal('model_migration_personal_credential_required', 'Starting a model migration needs ...'),
     });
-    expect(text(result)).toMatch(/acts as a person/);
-    expect(text(result)).toMatch(/Reconnect the Roark connector/);
+    expect(text(result)).toMatch(/This connection holds a project credential/);
+    expect(text(result)).toMatch(/Do these in the Roark app/);
+    expect(text(result)).toMatch(/after Roark switches the organization to personal credentials/);
+    expect(text(result)).not.toMatch(/Reconnect the Roark connector as a person/);
   });
 
   it('passes on the details a refusal carries', async () => {
@@ -323,6 +336,12 @@ describe('model migration tools: inputs refused before any request', () => {
       { ...start, noCallerDetailsConfirmed: 'yes' },
       /noCallerDetailsConfirmed must be true/,
     ],
+    [
+      'start_model_migration',
+      { ...start, noCallerDetailsConfirmed: undefined },
+      /noCallerDetailsConfirmed must be true/,
+    ],
+    ['start_model_migration', { ...start, spendCapUsdMicros: undefined }, /spendCapUsdMicros is required/],
     ['start_model_migration', { ...start, spendCapUsdMicros: 52.5 }, /spendCapUsdMicros .* whole number/],
     ['start_model_migration', { ...start, spendCapUsdMicros: 0 }, /spendCapUsdMicros/],
     ['start_model_migration', { ...start, spendCapUsdMicros: 10_000_000_001 }, /spendCapUsdMicros/],
@@ -399,5 +418,113 @@ describe('model migration tool descriptions', () => {
     ]) {
       expect([name, hints[name]]).toEqual([name, [false, true]]);
     }
+  });
+});
+
+describe('model migration tools: off unless the server is started with them', () => {
+  const ORIGINAL = [
+    'search_docs',
+    'list_projects',
+    'list_agents',
+    'list_agent_endpoints',
+    'list_calls',
+    'get_call',
+    'get_call_transcript',
+    'list_call_metrics',
+    'list_metric_definitions',
+    'get_simulation_results',
+    'list_personas',
+    'list_customer_flows',
+    'list_simulation_environments',
+    'create_agent',
+    'create_agent_endpoint',
+    'create_persona',
+    'create_customer_flow',
+    'run_simulation',
+  ];
+  const names = (options: Parameters<typeof selectTools>[0]) =>
+    selectTools(options)
+      .map(({ tool }) => tool.name)
+      .sort();
+
+  it('lists only the tools 4.44.7 lists when the option is unset or false', () => {
+    expect(names({ toolSurface: 'directory', codeExecutionMode: 'local' })).toEqual([...ORIGINAL].sort());
+    expect(
+      names({ toolSurface: 'directory', codeExecutionMode: 'local', modelMigrationTools: false }),
+    ).toEqual([...ORIGINAL].sort());
+  });
+
+  it('lists the thirteen when the option is true, on the directory surface only', () => {
+    const on = names({ toolSurface: 'directory', codeExecutionMode: 'local', modelMigrationTools: true });
+    expect(on).toHaveLength(ORIGINAL.length + 13);
+    expect(on).toEqual(expect.arrayContaining(tools.map(({ tool }) => tool.name)));
+    expect(names({ toolSurface: 'code', codeExecutionMode: 'local', modelMigrationTools: true })).toEqual([
+      'execute',
+      'search_docs',
+    ]);
+  });
+
+  it('keeps the server instructions unchanged unless the option is on', () => {
+    expect(directoryServerInstructions()).toBe(DIRECTORY_SERVER_INSTRUCTIONS);
+    expect(directoryServerInstructions({ modelMigrationTools: false })).toBe(DIRECTORY_SERVER_INSTRUCTIONS);
+    expect(DIRECTORY_SERVER_INSTRUCTIONS).not.toMatch(/model migration/i);
+    expect(directoryServerInstructions({ modelMigrationTools: true })).toMatch(/model migrations/);
+  });
+
+  it('tells the client the same through the handshake', async () => {
+    const instructionsOf = async (modelMigrationTools?: boolean) => {
+      const server = await newMcpServer({ toolSurface: 'directory', modelMigrationTools });
+      const client = new Client({ name: 'dark-launch-test', version: '0.0.0' });
+      const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+      await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+      const instructions = client.getInstructions();
+      await client.close();
+      return instructions;
+    };
+    expect(await instructionsOf()).toBe(DIRECTORY_SERVER_INSTRUCTIONS);
+    expect(await instructionsOf(true)).toMatch(/model migrations/);
+  });
+
+  it('cannot be turned on by a query string', () => {
+    const parsed = parseQueryOptions(
+      { codeExecutionMode: 'local', toolSurface: 'directory', modelMigrationTools: false },
+      { tools: ['code', 'docs'], tool: ['start_model_migration'] },
+    );
+    expect(parsed.modelMigrationTools).toBe(false);
+  });
+
+  describe('from the command line and the environment', () => {
+    const ENV = 'MCP_SERVER_MODEL_MIGRATION_TOOLS';
+    let savedEnv: string | undefined;
+    let savedArgv: string[];
+    beforeEach(() => {
+      savedEnv = process.env[ENV];
+      savedArgv = process.argv;
+      delete process.env[ENV];
+    });
+    afterEach(() => {
+      if (savedEnv === undefined) delete process.env[ENV];
+      else process.env[ENV] = savedEnv;
+      process.argv = savedArgv;
+    });
+    const parse = (args: string[]) => {
+      process.argv = ['node', 'test.js', ...args];
+      return parseCLIOptions().modelMigrationTools;
+    };
+
+    it('is off by default', () => {
+      expect(parse([])).toBe(false);
+    });
+
+    it('is on with --model-migration-tools', () => {
+      expect(parse(['--model-migration-tools'])).toBe(true);
+    });
+
+    it(`is on with ${ENV}=true, and off with ${ENV}=false`, () => {
+      process.env[ENV] = 'true';
+      expect(parse([])).toBe(true);
+      process.env[ENV] = 'false';
+      expect(parse([])).toBe(false);
+    });
   });
 });

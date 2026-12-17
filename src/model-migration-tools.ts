@@ -57,7 +57,7 @@ const PLAIN_REFUSALS: Record<string, string> = {
   model_migration_run_not_enabled:
     'This project may not run model migrations itself, so the model migration tools cannot be used in it, reads included. Roark switches this on per project or organization; the customer can ask Roark to turn it on.',
   model_migration_personal_credential_required:
-    'This needs a credential that acts as a person, because the migration records who did it, and this one acts as a project. Reconnect the Roark connector as a person with write access, or do this in the Roark app.',
+    'This connection holds a project credential. Uploading recorded requests, starting a migration, changing its cap and continuing it each need a credential that acts as a person, because the migration records who did it. Do these in the Roark app, on the Model migrations page. The connector can do them only after Roark switches the organization to personal credentials and the customer then reconnects it.',
   model_migration_billing_not_enforced:
     'Runs cannot be charged to this organization yet, so a migration cannot start, continue or raise its cap. Roark has to set up billing for model migrations first; the customer can ask Roark.',
   model_migration_charge_not_set:
@@ -173,7 +173,14 @@ const choicesBody = (args: Record<string, unknown>) => ({
 /** Single-quotes a value for a POSIX shell. */
 const shellQuote = (value: string): string => `'${value.replace(/'/g, `'\\''`)}'`;
 
-/** The PUT the upload link was signed for, as one command a person or an agent with a shell can run. */
+/**
+ * The PUT the upload link was signed for, as one command a person or an agent with a shell can run.
+ *
+ * Content-Length is left out on purpose: `--upload-file` sends the file's real size. The link is
+ * signed for exactly `byteCount` bytes, so a file of any other size is refused by the link. Sending
+ * the header as given would make curl announce `byteCount` and the store keep only that many bytes,
+ * so a wrong count would cut the file instead of failing.
+ */
 export const uploadCurlCommand = (
   upload: { url: string; method: string; headers: Record<string, unknown> },
   filePath: string,
@@ -181,9 +188,9 @@ export const uploadCurlCommand = (
   [
     'curl --fail-with-body',
     `--request ${shellQuote(upload.method)}`,
-    ...Object.entries(upload.headers).map(
-      ([name, value]) => `--header ${shellQuote(`${name}: ${String(value)}`)}`,
-    ),
+    ...Object.entries(upload.headers)
+      .filter(([name]) => name.toLowerCase() !== 'content-length')
+      .map(([name, value]) => `--header ${shellQuote(`${name}: ${String(value)}`)}`),
     `--upload-file ${shellQuote(filePath)}`,
     shellQuote(upload.url),
   ].join(' ');
@@ -209,7 +216,7 @@ const withUploadSteps = (response: unknown, filePath: string): unknown => {
     ...response,
     curlCommand: uploadCurlCommand({ url: upload['url'], method, headers: upload['headers'] }, filePath),
     nextSteps: [
-      `Send the whole file in one ${method} to upload.url with exactly upload.headers, before upload.expiresAt (15 minutes). curlCommand does that from a shell. A client without a shell cannot send the file: give the command to the user to run.`,
+      `Send the whole file in one ${method} to upload.url with exactly upload.headers, before upload.expiresAt (15 minutes). curlCommand does that from a shell; curl sets Content-Length from the file, and a file that is not exactly byteCount bytes is refused. A client without a shell cannot send the file: give the command to the user to run.`,
       `Then call submit_replay_set with replaySetId ${replaySetId ?? 'replaySet.id'}, and get_replay_set until its status is READY or REFUSED.`,
       'Instead of this link, the file can be uploaded in the Roark app on the Model migrations page. A set uploaded there is in the same project, and list_replay_sets shows it here.',
       'A set whose file is not submitted within an hour is removed.',
@@ -499,6 +506,7 @@ export function modelMigrationTools(): McpTool[] {
           ...choicesProperties,
           noCallerDetailsConfirmed: {
             type: 'boolean',
+            const: true,
             description:
               'true when the customer has confirmed that the recorded requests hold no caller details. Must be true: the start is refused otherwise.',
           },
@@ -555,7 +563,8 @@ export function modelMigrationTools(): McpTool[] {
         ['migrationId', 'spendCapUsdMicros'],
       ),
       schemas.migration,
-      writeAnnotations('Set model migration spend cap'),
+      // A higher cap lets a running migration make more calls at the providers, as continue does.
+      writeAnnotations('Set model migration spend cap', { openWorld: true }),
       meta('write', 'put', '/{migrationId}/spend-cap'),
       async (reqContext, args) => {
         const id = requireUuid(args, 'migrationId');

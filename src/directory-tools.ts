@@ -55,10 +55,20 @@ export const DIRECTORY_SERVER_INSTRUCTIONS =
   'Roark is a voice and chat agent observability and simulation platform. ' +
   'This server reads agents, calls, transcripts, simulation results, and metrics, ' +
   'and it can create agents, phone endpoints, personas, and customer flows, and start simulations, in the signed-in account. ' +
-  "In projects that have model migrations switched on, it also checks whether an agent can move to other LLMs: it takes sets of recorded model requests, and estimates, starts, and follows model migrations, which spend the organization's Roark credit. " +
   'Each tool does one of those things. ' +
   'Tools that act inside a project take a project id when the connection is not already pinned to one. ' +
   'list_projects returns the projects this credential can use.';
+
+/** Added to the instructions only when the server lists the model migration tools. */
+export const MODEL_MIGRATION_INSTRUCTIONS =
+  "In projects that have model migrations switched on, it also checks whether an agent can move to other LLMs: it takes sets of recorded model requests, and estimates, starts, and follows model migrations, which spend the organization's Roark credit.";
+
+export const directoryServerInstructions = ({
+  modelMigrationTools = false,
+}: { modelMigrationTools?: boolean | undefined } = {}): string =>
+  modelMigrationTools ?
+    `${DIRECTORY_SERVER_INSTRUCTIONS} ${MODEL_MIGRATION_INSTRUCTIONS}`
+  : DIRECTORY_SERVER_INSTRUCTIONS;
 
 const ACCENTS = [
   'US',
@@ -149,8 +159,9 @@ export class ToolInputError extends Error {
 }
 
 // Every tool talks only to the Roark API, so openWorldHint is false, except
-// run_simulation, which places phone calls to the agent under test, and the start
-// and continue of a model migration, which send requests to the model providers.
+// run_simulation, which places phone calls to the agent under test, and the start,
+// continue and cap change of a model migration, which send requests to the model
+// providers or let it send more.
 export const readAnnotations = (title: string) => ({
   title,
   readOnlyHint: true as const,

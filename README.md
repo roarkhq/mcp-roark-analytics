@@ -156,13 +156,16 @@ with their Roark account instead of pasting an API key.
 OAuth mode also switches the tool set. Instead of the `execute` code tool, which can both
 read and write, the server exposes separate read tools and write tools (list agents, read
 calls and transcripts, read simulation results and metrics, create a persona or customer
-flow, run a simulation, and search docs). In projects with model migrations switched on, it
-also lists replay sets, estimates, and starts, follows, stops, continues and finishes model
-migrations; those tools call `/v1/model-migration` and are refused in other projects. That is
-the surface served at
+flow, run a simulation, and search docs). That is the surface served at
 `https://mcp.api.roark.ai/mcp`. Pass `--tool-surface=code` to keep the code tool on an
 OAuth server, or `--tool-surface=directory` to expose the named tools without OAuth. A
 local stdio install stays on the code tool unless you pass `--tool-surface=directory`.
+
+The model migration tools (`src/model-migration-tools.ts`) are off unless the server is started
+with `--model-migration-tools` or `MCP_SERVER_MODEL_MIGRATION_TOOLS=true`. A query string or
+header cannot turn them on. When on, the directory surface also lists replay sets, estimates,
+and starts, follows, stops, continues and finishes model migrations. Those tools call
+`/v1/model-migration` and are refused in projects without model migrations switched on.
 
 The access token the authorization server issues **is a Roark API key**: it is minted on the
 consent page with the permissions the user picked (same picker as the CLI login), expires, and
