@@ -28,7 +28,11 @@ on:
       tag:
         description: 'npm dist-tag to publish under'
         type: string
-        default: 'latest'
+        default: 'release-4.44'
+      commit:
+        description: 'Full SHA of the release commit to publish. Must equal the commit the run is at.'
+        type: string
+        required: false
 
 concurrency:
   group: publish-mcp
@@ -46,6 +50,35 @@ jobs:
     steps:
       # Whichever branch or tag the run was dispatched from. Normally `main`.
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+      # release/4.44.x is the backport line the hosted server pins; `latest` belongs to main. A
+      # dispatch without a tag, or a release event (which has no inputs), would otherwise publish
+      # this line as `latest`. `commit` is optional only because workflow_dispatch must accept it.
+      - name: Publish only under release-4.44, only the named commit
+        env:
+          EVENT: ${{ github.event_name }}
+          NPM_TAG: ${{ inputs.tag }}
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          set -euo pipefail
+          VERSION=$(jq -r -e '.version' package.json)
+          if [ "$EVENT" != workflow_dispatch ]; then
+            echo "::error::release/4.44.x publishes only by a manual dispatch. A '$EVENT' event carries no dist-tag and would publish under 'latest'."
+            exit 1
+          fi
+          if [ "$NPM_TAG" != release-4.44 ]; then
+            echo "::error::This line publishes only under the 'release-4.44' dist-tag, not '$NPM_TAG'. 'latest' belongs to main."
+            exit 1
+          fi
+          if [ -z "$COMMIT" ] || [ "$COMMIT" != "$GITHUB_SHA" ]; then
+            echo "::error::The run is at $GITHUB_SHA, not the commit named in 'commit' ('$COMMIT'). Name the full SHA of the release commit."
+            exit 1
+          fi
+          case "$VERSION" in
+            4.44.*) ;;
+            *) echo "::error::package.json says $VERSION, which is not on the 4.44 line."; exit 1 ;;
+          esac
+          echo "publishing $VERSION from $GITHUB_SHA under release-4.44"
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -209,6 +242,8 @@ jobs:
             gh release upload "v$VERSION" roarkanalytics_sdk_api.mcpb --clobber
           else
             gh release create "v$VERSION" \
+              --target "$GITHUB_SHA" \
+              --latest=false \
               --title "v$VERSION" \
               --notes "Published \`@roarkanalytics/sdk-mcp@$VERSION\` to npm." \
               roarkanalytics_sdk_api.mcpb
