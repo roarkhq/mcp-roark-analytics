@@ -221,6 +221,16 @@ describe('model migration tools: what they return', () => {
     );
   });
 
+  it('create_replay_set adds no command for an upload that is not a PUT', async () => {
+    const body = {
+      data: { ...createdReplaySet.data, upload: { ...createdReplaySet.data.upload, method: 'POST' } },
+    };
+    const { result } = await run('create_replay_set', modelMigrationInputs['create_replay_set']!, { body });
+
+    expect(result.isError).toBeUndefined();
+    expect(result.structuredContent).toEqual(body);
+  });
+
   it('quotes every part of the curl command for a POSIX shell', () => {
     const command = uploadCurlCommand(
       {
