@@ -167,6 +167,19 @@ describe('modelMigrationsAvailable', () => {
     ).toBe(false);
   });
 
+  it('holds at most 1,000 answers, dropping the oldest first', async () => {
+    const fetchImpl = fetchReturning(() => listing(project(PINNED, true)));
+    const deps = { baseURL: BASE, fetchImpl: fetchImpl as any };
+
+    for (let i = 0; i <= 1_000; i++) await modelMigrationsAvailable(`tok-${i}`, ORG_WIDE, deps);
+    expect(fetchImpl).toHaveBeenCalledTimes(1_001);
+
+    await modelMigrationsAvailable('tok-1', ORG_WIDE, deps);
+    expect(fetchImpl).toHaveBeenCalledTimes(1_001);
+    await modelMigrationsAvailable('tok-0', ORG_WIDE, deps);
+    expect(fetchImpl).toHaveBeenCalledTimes(1_002);
+  });
+
   it('makes one call for concurrent requests with the same credential', async () => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve));

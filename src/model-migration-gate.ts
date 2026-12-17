@@ -38,6 +38,8 @@ export const clearModelMigrationsCache = (): void => {
 };
 
 const remember = (key: string, available: boolean, expiresAt: number): void => {
+  // Re-inserted, so the oldest write is evicted first and a rewrite never evicts another entry.
+  answers.delete(key);
   if (answers.size >= MODEL_MIGRATIONS_CACHE_MAX) {
     const oldest = answers.keys().next();
     if (!oldest.done) answers.delete(oldest.value);
@@ -115,6 +117,7 @@ export const modelMigrationsAvailable = async (
       available = undefined;
     }
     if (available === undefined) {
+      // Same key as a real answer: the next check after it expires replaces it.
       remember(key, false, now() + failureTtlMs);
       return false;
     }
