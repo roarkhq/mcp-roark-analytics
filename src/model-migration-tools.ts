@@ -180,7 +180,7 @@ export const uploadCurlCommand = (
 ): string =>
   [
     'curl --fail-with-body',
-    `--request ${upload.method}`,
+    `--request ${shellQuote(upload.method)}`,
     ...Object.entries(upload.headers).map(
       ([name, value]) => `--header ${shellQuote(`${name}: ${String(value)}`)}`,
     ),
@@ -365,6 +365,7 @@ export function modelMigrationTools(): McpTool[] {
       objectSchema({ project: projectProperty, ...choicesProperties }, CHOICES_REQUIRED),
       schemas.estimate,
       readAnnotations('Estimate model migration'),
+      // A POST only because it takes a body: it stores nothing, so it is a read.
       meta('read', 'post', '/estimate'),
       async (reqContext, args) => {
         const body = choicesBody(args);
@@ -394,6 +395,8 @@ export function modelMigrationTools(): McpTool[] {
       readAnnotations('List model migrations'),
       meta('read', 'get', ''),
       async (reqContext, args) => {
+        // The API's cursor is the id of the last migration on the page, and it refuses anything
+        // but a UUID (ListModelMigrationsQuerySchema in #4912). If that ever changes, so does this.
         const after = args['after'] === undefined ? undefined : requireUuid(args, 'after');
         const query = omitUndefined({ after, limit: optionalListLimit(args) });
         return client(reqContext, args).get(BASE, { query });

@@ -6,7 +6,8 @@ The official MCP server for the [Roark API](https://docs.roark.ai), published as
 Its code tool prompt and embedded docs index are generated from Roark's OpenAPI spec by
 [app-agent-codegen](https://github.com/roarkhq/app-agent-codegen) and arrive here as pull
 requests. Everything else, including the transports, auth, the code tool runtime, and the
-named tools the remote OAuth server exposes (`src/directory-tools.ts`), is hand-maintained.
+named tools the remote OAuth server exposes (`src/directory-tools.ts` and
+`src/model-migration-tools.ts`), is hand-maintained.
 Four files carry generated regions: `src/methods.ts`, `src/code-tool.ts`,
 `src/code-tool-worker.ts` and `src/local-docs-search.ts`.
 
@@ -158,7 +159,10 @@ with their Roark account instead of pasting an API key.
 OAuth mode also switches the tool set. Instead of the `execute` code tool, which can both
 read and write, the server exposes separate read tools and write tools (list agents, read
 calls and transcripts, read simulation results and metrics, create a persona or customer
-flow, run a simulation, and search docs). That is the surface served at
+flow, run a simulation, and search docs). In projects with model migrations switched on, it
+also lists replay sets, estimates, and starts, follows, stops, continues and finishes model
+migrations; those tools call `/v1/model-migration` and are refused in other projects. That is
+the surface served at
 `https://mcp.roark.ai/mcp`. Pass `--tool-surface=code` to keep the code tool on an
 OAuth server, or `--tool-surface=directory` to expose the named tools without OAuth. A
 local stdio install stays on the code tool unless you pass `--tool-surface=directory`.
