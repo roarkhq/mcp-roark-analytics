@@ -10,7 +10,8 @@
 // and continuing need a credential that acts as a person: a personal API key, or the project key
 // this connector received at consent, which acts as the person who consented while they may still
 // update agents in the project (app-roark-analytics#4921). Every write also needs WRITE access and
-// agent:update, which a consent with the defaults (READ, no permissions) lacks. The connector lists
+// agent:update. The consent page starts from full access, which has both, so a key lacks them only
+// when they were taken off at consent. Consent itself needs a project admin. The connector lists
 // these tools whatever the flags and the consent, so each of those refusals is turned into a
 // sentence an agent can pass on, rather than a bare 403.
 
@@ -61,7 +62,7 @@ const PLAIN_REFUSALS: Record<string, string> = {
   model_migration_run_not_enabled:
     'This project may not run model migrations itself, so the model migration tools cannot be used in it, reads included. Roark switches this on per project or organization; the customer can ask Roark to turn it on.',
   model_migration_personal_credential_required:
-    'Uploading recorded requests, starting a migration, changing its cap and continuing it are recorded as done by a person, so they need a credential that acts as one: a personal API key with write access, or the credential this connector received when someone signed it in. This connection holds neither, or the person who signed it in may no longer update agents in this project: they left it or its organization, are now a viewer, or lost the agent update permission. Someone who may update agents in the project signs the connector in again.',
+    'Uploading recorded requests, starting a migration, changing its cap and continuing it are recorded as done by a person, so they need a credential that acts as one: a personal API key with write access, or the credential this connector received when someone signed it in. This connection holds neither, or the person who signed it in may no longer update agents in this project: they left it or its organization, are now a viewer, or lost the agent update permission. A project admin who may update agents signs the connector in again.',
   model_migration_billing_not_enforced:
     'Runs cannot be charged to this organization yet, so a migration cannot start, continue or raise its cap. Roark has to set up billing for model migrations first; the customer can ask Roark.',
   model_migration_charge_not_set:
@@ -74,15 +75,15 @@ const PLAIN_REFUSALS: Record<string, string> = {
 
 /**
  * A key without WRITE access or without the permission the route checks. The API's message says
- * which, so it is kept. A write names the consent to redo, since a consent with the defaults is
- * READ with no permissions.
+ * which, so it is kept. The consent page starts from full access, so on a connector this means
+ * the grant was narrowed when it was signed in, or the person's role does not allow it.
  */
 const INSUFFICIENT_PERMISSIONS = 'insufficient_permissions';
 
 const INSUFFICIENT_PERMISSIONS_TEXT: Record<Operation, string> = {
-  read: 'This connection may not read model migrations in this project: that needs the agent read permission (agent:read). The person who signed the connector in reconnects it and, on the consent page, grants the agent read permission. The model migration writes also need WRITE access with the agent update permission (agent:update).',
+  read: 'This connection may not read model migrations in this project: that needs the agent read permission (agent:read). A project admin signs the connector in again and, on the consent page, grants the agent read permission. The model migration writes also need WRITE access with the agent update permission (agent:update).',
   write:
-    'This connection may not change model migrations in this project. Every model migration write needs WRITE access and the agent update permission (agent:update), and a connector signed in with the defaults has READ access only. The person who signed the connector in reconnects it and, on the consent page, grants WRITE with the agent update permission. If it was granted, their role in the project may not allow updating agents, which a project owner can change.',
+    'This connection may not change model migrations in this project. Every model migration write needs WRITE access and the agent update permission (agent:update), and this connection has them only if they were granted when it was signed in. A project admin signs the connector in again and, on the consent page, grants WRITE with the agent update permission. If they were granted, the role in the project of the person who signed it in may not allow updating agents, which a project owner can change.',
 };
 
 const refusalCode = (error: APIError): string | undefined => {
@@ -291,7 +292,7 @@ const FLAGS_NOTE =
   ' Model migrations are switched on per project; in a project without them every model migration tool is refused, and the refusal says so.';
 
 const WRITE_NOTE =
-  ' Needs a connection signed in with WRITE access and the agent update permission (agent:update); a connector signed in with the defaults has READ access only.';
+  ' Needs WRITE access and the agent update permission (agent:update), granted when the connector was signed in; the consent page grants both unless they are taken off.';
 
 const PERSON_NOTE =
   WRITE_NOTE +
