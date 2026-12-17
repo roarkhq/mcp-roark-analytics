@@ -6,6 +6,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { streamableHTTPApp } from '../src/http';
 import { configureLogger } from '../src/logger';
+import { clearModelMigrationsCache } from '../src/model-migration-gate';
 import { clearBearerVerdictCache } from '../src/oauth';
 import { McpOptions } from '../src/options';
 
@@ -32,6 +33,11 @@ const baseOptions: McpOptions = {
 // The one bearer this file's stubbed customer-api recognises.
 const LIVE_TOKEN = 'roark_test_key';
 const REVOKED_TOKEN = 'roark_revoked_key';
+// Live tokens whose projects lack the model migration switches, or whose project list fails.
+const NO_MIGRATIONS_TOKEN = 'roark_no_migrations_key';
+const PROJECTS_DOWN_TOKEN = 'roark_projects_down_key';
+const LIVE_TOKENS = [LIVE_TOKEN, NO_MIGRATIONS_TOKEN, PROJECTS_DOWN_TOKEN];
+const projectsCalls: string[] = [];
 
 const INITIALIZE = {
   jsonrpc: '2.0',
@@ -79,8 +85,20 @@ beforeAll(() => {
       : input.url;
     if (url.endsWith('/v1/me')) {
       const authorization = new Headers(init?.headers).get('authorization');
+      const live = LIVE_TOKENS.some((token) => authorization === `Bearer ${token}`);
+      return Promise.resolve(new Response(null, { status: live ? 200 : 401 }));
+    }
+    if (url.endsWith('/v1/projects')) {
+      const authorization = new Headers(init?.headers).get('authorization') ?? '';
+      projectsCalls.push(authorization);
+      if (authorization === `Bearer ${PROJECTS_DOWN_TOKEN}`)
+        return Promise.resolve(new Response(null, { status: 503 }));
+      const available = authorization === `Bearer ${LIVE_TOKEN}`;
       return Promise.resolve(
-        new Response(null, { status: authorization === `Bearer ${LIVE_TOKEN}` ? 200 : 401 }),
+        new Response(
+          JSON.stringify({ data: { projects: [{ id: PROJECT, modelMigrationsAvailable: available }] } }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
       );
     }
     return realFetch(input, init);
@@ -88,7 +106,11 @@ beforeAll(() => {
 });
 
 // Verdicts are cached per token for a minute, and every test here shares the process.
-beforeEach(() => clearBearerVerdictCache());
+beforeEach(() => {
+  clearBearerVerdictCache();
+  clearModelMigrationsCache();
+  projectsCalls.length = 0;
+});
 
 afterAll(async () => {
   globalThis.fetch = realFetch;
@@ -331,5 +353,87 @@ describe('legacy mode', () => {
     const res = await request('/mcp', postJson(INITIALIZE));
 
     expect(res.status).toBe(200);
+  });
+});
+
+describe('model migration tools on the OAuth connector', () => {
+  const on: McpOptions = { ...baseOptions, oauth: OAUTH, modelMigrationTools: true };
+  const off: McpOptions = { ...baseOptions, oauth: OAUTH };
+  const TOOLS_LIST = { jsonrpc: '2.0', id: 9, method: 'tools/list', params: {} };
+
+  const listTools = async (options: McpOptions, token: string, path = '/mcp') => {
+    const request = await serve(options);
+    const res = await request(path, postJson(TOOLS_LIST, { authorization: `Bearer ${token}` }));
+    expect(res.status).toBe(200);
+    return res.text();
+  };
+
+  it('lists them where customer-api says model migrations can be used', async () => {
+    const body = await listTools(on, LIVE_TOKEN);
+    expect(body).toContain('"start_model_migration"');
+    expect(body).toContain('"list_model_migrations"');
+    expect(body).toContain('"list_agents"');
+    expect(projectsCalls).toEqual([`Bearer ${LIVE_TOKEN}`]);
+  });
+
+  it('lists them on a connector pinned to a project that can use them', async () => {
+    expect(await listTools(on, LIVE_TOKEN, `/mcp/${PROJECT}`)).toContain('"start_model_migration"');
+  });
+
+  it('hides them where it cannot, and keeps every other tool', async () => {
+    const body = await listTools(on, NO_MIGRATIONS_TOKEN);
+    expect(body).not.toContain('model_migration');
+    expect(body).not.toContain('replay_set');
+    expect(body).toContain('"list_agents"');
+    expect(body).toContain('"run_simulation"');
+  });
+
+  it('hides them when the project list fails', async () => {
+    const body = await listTools(on, PROJECTS_DOWN_TOKEN);
+    expect(body).not.toContain('model_migration');
+    expect(body).toContain('"list_agents"');
+  });
+
+  it('answers a call to a hidden tool as an unknown tool, without reaching the route', async () => {
+    const request = await serve(on);
+    const res = await request(
+      '/mcp',
+      postJson(
+        {
+          jsonrpc: '2.0',
+          id: 10,
+          method: 'tools/call',
+          params: { name: 'list_model_migrations', arguments: { project: PROJECT } },
+        },
+        { authorization: `Bearer ${NO_MIGRATIONS_TOKEN}` },
+      ),
+    );
+    const body = await res.text();
+    expect(body).toMatch(/not found|unknown tool/i);
+    expect(body).not.toContain('"isError":false');
+  });
+
+  it('adds the model migration sentence to the instructions only where they are listed', async () => {
+    const request = await serve(on);
+    const withThem = await (
+      await request('/mcp', postJson(INITIALIZE, { authorization: `Bearer ${LIVE_TOKEN}` }))
+    ).text();
+    const without = await (
+      await request('/mcp', postJson(INITIALIZE, { authorization: `Bearer ${NO_MIGRATIONS_TOKEN}` }))
+    ).text();
+    expect(withThem).toContain('model migrations');
+    expect(without).not.toContain('model migrations');
+  });
+
+  it('asks customer-api once per credential while the answer is kept', async () => {
+    await listTools(on, LIVE_TOKEN);
+    await listTools(on, LIVE_TOKEN);
+    expect(projectsCalls).toEqual([`Bearer ${LIVE_TOKEN}`]);
+  });
+
+  it('neither lists them nor asks when the server option is off', async () => {
+    const body = await listTools(off, LIVE_TOKEN);
+    expect(body).not.toContain('model_migration');
+    expect(projectsCalls).toEqual([]);
   });
 });

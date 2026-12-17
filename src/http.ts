@@ -21,6 +21,7 @@ import {
   UnauthorizedError,
 } from './oauth';
 import { initMcpServer, newMcpServer } from './server';
+import { modelMigrationsAvailable } from './model-migration-gate';
 
 /**
  * Which connector URL this request arrived on.
@@ -54,6 +55,7 @@ const newServer = async ({
   // fetches the instructions document over the network, and an unauthenticated
   // caller should not be able to make us do that. Directory mode does not fetch.
   let authOptions: Partial<ClientOptions>;
+  let modelMigrationTools = mcpOptions.modelMigrationTools;
   if (mcpOptions.oauth) {
     const connector = connectorFrom(req);
     const oauth = oauthConfigForRequest(mcpOptions.oauth, req);
@@ -70,6 +72,13 @@ const newServer = async ({
       baseURL: resolveApiBaseUrl(clientOptions),
     });
     authOptions = authorized;
+    // The option turns the model migration tools on for the server; each credential still sees
+    // them only where customer-api says they can be used (src/model-migration-gate.ts).
+    if (modelMigrationTools === true) {
+      modelMigrationTools = await modelMigrationsAvailable(authorized.bearerToken, connector, {
+        baseURL: resolveApiBaseUrl(clientOptions),
+      });
+    }
   } else {
     authOptions = parseClientAuthHeaders(req, false);
   }
@@ -80,7 +89,7 @@ const newServer = async ({
     stainlessApiKey,
     customInstructionsPath,
     toolSurface: toolSurfaceFor(mcpOptions),
-    modelMigrationTools: mcpOptions.modelMigrationTools,
+    modelMigrationTools,
   });
 
   let upstreamClientEnvs: Record<string, string> | undefined;
@@ -102,14 +111,14 @@ const newServer = async ({
   // they're not a hard security boundary, so we allow arbitrary, client-driven overrides.
   //
   // See the Stainless MCP documentation for more details.
-  let effectiveMcpOptions = mcpOptions;
+  let effectiveMcpOptions: McpOptions = { ...mcpOptions, modelMigrationTools };
   const clientPermissionsHeader = req.headers['x-stainless-mcp-client-permissions'];
   if (typeof clientPermissionsHeader === 'string') {
     try {
       const parsed = JSON.parse(clientPermissionsHeader);
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
         effectiveMcpOptions = {
-          ...mcpOptions,
+          ...effectiveMcpOptions,
           ...(typeof parsed.allow_http_gets === 'boolean' && { codeAllowHttpGets: parsed.allow_http_gets }),
           ...(Array.isArray(parsed.allowed_methods) && { codeAllowedMethods: parsed.allowed_methods }),
           ...(Array.isArray(parsed.blocked_methods) && { codeBlockedMethods: parsed.blocked_methods }),
