@@ -69,7 +69,8 @@ const call = async (tool: McpTool, args: Record<string, unknown>, project?: stri
   return { result, calls };
 };
 
-const directory = () => selectTools({ toolSurface: 'directory', codeExecutionMode: 'local' });
+const directory = () =>
+  selectTools({ toolSurface: 'directory', codeExecutionMode: 'local', modelMigrationTools: true });
 const codeSurface = () => selectTools({ toolSurface: 'code', codeExecutionMode: 'local' });
 
 const READS = [

@@ -11,7 +11,8 @@ import { modelMigrationInputs, modelMigrationResponses } from './fixtures/model-
 
 configureLogger({ level: 'fatal', pretty: false });
 
-const directory = () => selectTools({ toolSurface: 'directory', codeExecutionMode: 'local' });
+const directory = () =>
+  selectTools({ toolSurface: 'directory', codeExecutionMode: 'local', modelMigrationTools: true });
 
 const toolByName = (tools: McpTool[], name: string): McpTool => {
   const found = tools.find((entry) => entry.tool.name === name);
@@ -258,13 +259,18 @@ describe('directory tool annotations', () => {
   });
 
   // run_simulation places phone calls; a model migration's start and continue send the recorded
-  // requests to the model providers.
+  // requests to the model providers, and a higher cap lets a running one send more.
   it('marks only the tools that reach outside Roark as open-world', () => {
     const openWorld = tools
       .filter(({ tool }) => tool.annotations?.openWorldHint)
       .map(({ tool }) => tool.name)
       .sort();
-    expect(openWorld).toEqual(['continue_model_migration', 'run_simulation', 'start_model_migration']);
+    expect(openWorld).toEqual([
+      'continue_model_migration',
+      'run_simulation',
+      'set_model_migration_spend_cap',
+      'start_model_migration',
+    ]);
   });
 
   it('marks reads idempotent and writes not', () => {
