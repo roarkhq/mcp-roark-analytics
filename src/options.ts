@@ -32,6 +32,13 @@ export type McpOptions = {
   toolSurface?: ToolSurface | undefined;
   customInstructionsPath?: string | undefined;
   /**
+   * Whether the directory surface lists the model migration tools. Off unless the process is
+   * started with `--model-migration-tools` or `MCP_SERVER_MODEL_MIGRATION_TOOLS=true`, so a release
+   * that carries them changes nothing for connector users until infra turns them on. No query
+   * string or header can turn them on.
+   */
+  modelMigrationTools?: boolean | undefined;
+  /**
    * Remote OAuth resource-server config. When set (http transport), every request
    * must carry a bearer and a missing one is answered with a 401 challenge that
    * points at the authorization server; when unset the server keeps the legacy
@@ -150,6 +157,14 @@ export function parseCLIOptions(): CLIOptions {
       default: 'stdio',
       description: 'What transport to use; stdio for local servers or http for remote servers',
     })
+    // Read from MCP_SERVER_MODEL_MIGRATION_TOOLS as well, by `.env('MCP_SERVER')` below, which maps
+    // every option to an MCP_SERVER_-prefixed variable. Infra sets that variable on the hosted server.
+    .option('model-migration-tools', {
+      type: 'boolean',
+      default: false,
+      description:
+        'List the model migration tools on the directory surface. Also set by MCP_SERVER_MODEL_MIGRATION_TOOLS=true. Off by default.',
+    })
     .option('oauth-issuer', {
       type: 'string',
       default: readEnv('MCP_OAUTH_ISSUER'),
@@ -216,6 +231,7 @@ export function parseCLIOptions(): CLIOptions {
       ...(oauth && { oauth }),
     }),
     customInstructionsPath: argv.customInstructionsPath,
+    modelMigrationTools: argv.modelMigrationTools === true,
     ...(oauth && { oauth }),
     transport,
     logFormat,
@@ -295,6 +311,8 @@ export function parseQueryOptions(defaultOptions: McpOptions, query: unknown): M
     ...(docsTools !== undefined && { includeDocsTools: docsTools }),
     codeExecutionMode: defaultOptions.codeExecutionMode,
     toolSurface: defaultOptions.toolSurface,
+    // Set by the process only: a query cannot list tools the server was not started with.
+    modelMigrationTools: defaultOptions.modelMigrationTools,
     docsSearchMode: defaultOptions.docsSearchMode,
     docsDir: defaultOptions.docsDir,
   };

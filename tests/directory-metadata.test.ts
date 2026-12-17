@@ -7,10 +7,12 @@ import { AGENT_IDS_PATTERN } from '../src/directory-tools';
 import type { LocalDocsSearch } from '../src/local-docs-search';
 import { newMcpServer, selectTools } from '../src/server';
 import { McpRequestContext, McpTool } from '../src/types';
+import { modelMigrationInputs, modelMigrationResponses } from './fixtures/model-migration';
 
 configureLogger({ level: 'fatal', pretty: false });
 
-const directory = () => selectTools({ toolSurface: 'directory', codeExecutionMode: 'local' });
+const directory = () =>
+  selectTools({ toolSurface: 'directory', codeExecutionMode: 'local', modelMigrationTools: true });
 
 const toolByName = (tools: McpTool[], name: string): McpTool => {
   const found = tools.find((entry) => entry.tool.name === name);
@@ -18,9 +20,12 @@ const toolByName = (tools: McpTool[], name: string): McpTool => {
   return found;
 };
 
-/** A client whose every SDK method resolves `response`, scoped or not. */
+/**
+ * A client whose every SDK method resolves `response`, scoped or not. The resource is callable too,
+ * for the tools that use the client's own get, post and put.
+ */
 const clientReturning = (response: unknown): McpRequestContext['client'] => {
-  const resource = new Proxy({}, { get: () => () => Promise.resolve(response) });
+  const resource = new Proxy(() => Promise.resolve(response), { get: () => () => Promise.resolve(response) });
   const client: Record<string, unknown> = new Proxy(
     {},
     { get: (_target, key) => (key === 'withOptions' ? () => client : resource) },
@@ -197,6 +202,7 @@ const docsResults = {
   ],
 };
 responses['search_docs'] = docsResults;
+Object.assign(responses, modelMigrationResponses);
 setLocalSearch({ search: () => docsResults } as unknown as LocalDocsSearch);
 
 // Inputs that pass each handler's own validation.
@@ -215,6 +221,7 @@ const inputs: Record<string, Record<string, unknown>> = {
     happyPath: { title: 'Books a slot', personaOverrideId: 'pe1', environmentId: 'en1' },
   },
   run_simulation: { planId: 'rp1' },
+  ...modelMigrationInputs,
 };
 
 describe('server metadata', () => {
@@ -251,11 +258,19 @@ describe('directory tool annotations', () => {
     }
   });
 
-  it('marks only run_simulation as reaching outside Roark', () => {
+  // run_simulation places phone calls; a model migration's start and continue send the recorded
+  // requests to the model providers, and a higher cap lets a running one send more.
+  it('marks only the tools that reach outside Roark as open-world', () => {
     const openWorld = tools
       .filter(({ tool }) => tool.annotations?.openWorldHint)
-      .map(({ tool }) => tool.name);
-    expect(openWorld).toEqual(['run_simulation']);
+      .map(({ tool }) => tool.name)
+      .sort();
+    expect(openWorld).toEqual([
+      'continue_model_migration',
+      'run_simulation',
+      'set_model_migration_spend_cap',
+      'start_model_migration',
+    ]);
   });
 
   it('marks reads idempotent and writes not', () => {
@@ -267,6 +282,9 @@ describe('directory tool annotations', () => {
     }
   });
 });
+
+// Tools that return the response body with fields of their own beside it.
+const ADDS_TO_RESPONSE = ['create_replay_set'];
 
 describe('directory tool output schemas', () => {
   const tools = directory();
@@ -291,8 +309,12 @@ describe('directory tool output schemas', () => {
       });
 
       expect(result.isError).toBeUndefined();
-      expect(result.structuredContent).toEqual(response);
-      expect(JSON.parse((result.content[0] as { text: string }).text)).toEqual(response);
+      if (ADDS_TO_RESPONSE.includes(name)) {
+        expect(result.structuredContent).toMatchObject(response as Record<string, unknown>);
+      } else {
+        expect(result.structuredContent).toEqual(response);
+      }
+      expect(JSON.parse((result.content[0] as { text: string }).text)).toEqual(result.structuredContent);
 
       const check = validator.getValidator(tool.outputSchema as Parameters<typeof validator.getValidator>[0])(
         result.structuredContent,

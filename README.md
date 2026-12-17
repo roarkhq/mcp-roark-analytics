@@ -6,7 +6,8 @@ The official MCP server for the [Roark API](https://docs.roark.ai), published as
 Its code tool prompt and embedded docs index are generated from Roark's OpenAPI spec by
 [app-agent-codegen](https://github.com/roarkhq/app-agent-codegen) and arrive here as pull
 requests. Everything else, including the transports, auth, the code tool runtime, and the
-named tools the remote OAuth server exposes (`src/directory-tools.ts`), is hand-maintained.
+named tools the remote OAuth server exposes (`src/directory-tools.ts` and
+`src/model-migration-tools.ts`), is hand-maintained.
 Four files carry generated regions: `src/methods.ts`, `src/code-tool.ts`,
 `src/code-tool-worker.ts` and `src/local-docs-search.ts`.
 
@@ -159,6 +160,17 @@ flow, run a simulation, and search docs). That is the surface served at
 `https://mcp.api.roark.ai/mcp`. Pass `--tool-surface=code` to keep the code tool on an
 OAuth server, or `--tool-surface=directory` to expose the named tools without OAuth. A
 local stdio install stays on the code tool unless you pass `--tool-surface=directory`.
+
+The model migration tools (`src/model-migration-tools.ts`) are off unless the server is started
+with `--model-migration-tools` or `MCP_SERVER_MODEL_MIGRATION_TOOLS=true`. A query string or
+header cannot turn them on. When on, the directory surface also lists replay sets, estimates,
+and starts, follows, stops, continues and finishes model migrations. Those tools call
+`/v1/model-migration` and are refused in projects without model migrations switched on. Every
+write needs WRITE access and the `agent:update` permission, granted when the connector was signed
+in; the consent page starts from full access, which has both, and consent needs a project admin.
+Uploading, starting, changing the cap and continuing are recorded
+as done by the person who signed the connector in, and are refused once that person may no longer
+update agents in the project.
 
 The access token the authorization server issues **is a Roark API key**: it is minted on the
 consent page with the permissions the user picked (same picker as the CLI login), expires, and

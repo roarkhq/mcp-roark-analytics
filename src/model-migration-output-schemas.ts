@@ -1,0 +1,228 @@
+// Output schemas for the model migration directory tools. Not generated.
+//
+// The same rules as directory-output-schemas.ts: each schema describes the customer-api response
+// body (`data`, plus `pagination` on the list), names the fields a caller acts on rather than every
+// field, declares no enums, and never closes an object. A client that validates structuredContent
+// fails the call on a mismatch, so a new status or field must not turn a working call into an error.
+//
+// They are kept apart from directoryOutputSchemas because that file is checked against the SDK's
+// response types, and no published @roarkanalytics/sdk has model migrations yet. These follow the
+// routes of app-roark-analytics#4912 (src/services/customer-api/src/modules/model-migration/schema.ts)
+// and are checked against recorded response bodies in tests/model-migration-tools.test.ts.
+
+import { Tool } from '@modelcontextprotocol/sdk/types.js';
+
+type OutputSchema = NonNullable<Tool['outputSchema']>;
+type Field = Record<string, unknown>;
+
+const string = (description: string): Field => ({ type: 'string', description });
+const nullableString = (description: string): Field => ({ type: ['string', 'null'], description });
+const number = (description: string): Field => ({ type: 'number', description });
+const nullableNumber = (description: string): Field => ({ type: ['number', 'null'], description });
+const boolean = (description: string): Field => ({ type: 'boolean', description });
+const object = (description: string, properties: Record<string, Field> = {}): Field => ({
+  type: 'object',
+  description,
+  properties,
+});
+const nullableObject = (description: string, properties: Record<string, Field> = {}): Field => ({
+  type: ['object', 'null'],
+  description,
+  properties,
+});
+const array = (description: string, items: Field): Field => ({ type: 'array', description, items });
+
+const single = (item: Field, extra: Record<string, Field> = {}): OutputSchema => ({
+  type: 'object',
+  properties: { data: item, ...extra },
+  required: ['data'],
+});
+
+const usd = (description: string) => number(`${description} In millionths of a dollar: 1000000 is $1.`);
+const nullableUsd = (description: string) =>
+  nullableNumber(`${description} In millionths of a dollar: 1000000 is $1.`);
+
+const setting = object('A model and, where it takes one, a reasoning effort.', {
+  model: string("The provider's name for the model."),
+  reasoningEffort: nullableString('The reasoning effort. null for the default, or a model that takes none.'),
+});
+
+const replaySet = object('A set of recorded requests and what the check of its file found.', {
+  id: string('Replay set id. estimate_model_migration and start_model_migration take it as replaySetId.'),
+  name: string('Set name.'),
+  status: string(
+    'AWAITING_UPLOAD: waiting for the file and submit_replay_set. CHECKING: being read; ask again. READY: a migration can use it. REFUSED: it cannot; see refusedReason and issues.',
+  ),
+  byteCount: number('File size in bytes.'),
+  requestCount: nullableNumber('Requests in the file. null until checked.'),
+  usableRequestCount: nullableNumber('Requests that can be replayed and compared. null until checked.'),
+  conversationCount: nullableNumber('Conversations the requests come from. null until checked.'),
+  models: array('Models the requests were recorded on.', string('A model name.')),
+  warnings: array('What the file does not cover well. A warning never refuses a set.', object('A warning.')),
+  refusedReason: nullableString('Why the set was refused. null unless REFUSED.'),
+  issues: array('Up to 50 reasons lines were refused: the line, where in it, and why.', object('An issue.')),
+  createdAt: string('When the set was made, ISO 8601.'),
+  submittedAt: nullableString('When the file was submitted, ISO 8601.'),
+  checkedAt: nullableString('When the check ended, ISO 8601.'),
+});
+
+const migrationFields = {
+  id: string('Model migration id. get_model_migration and the run tools take it as migrationId.'),
+  name: string('Migration name.'),
+  status: string(
+    'PENDING or RUNNING: under way, ask again. STOPPED_AT_SPEND_CAP or STOPPED_AT_TIME_LIMIT: stopped with what it has; continue or finish it. CANCELLED: stopped by a person. COMPLETED: it has a result. FAILED: see run.failure.',
+  ),
+  source: string('ROARK for a run Roark made, IMPORTED for a result brought in from elsewhere.'),
+  verdict: nullableString('The verdict. null while there is no result.'),
+  headline: nullableString('The verdict in one sentence. null while there is no result.'),
+  currentModel: string("The provider's name for the model in use."),
+  recommendedModelLabel: nullableString('The model the result points to. null when it names none.'),
+  comparedSettings: array('The settings compared with the model in use.', setting),
+  createdAt: string('When it was started or imported, ISO 8601.'),
+  finishedAt: nullableString('When it ended, ISO 8601. null while it has not.'),
+};
+
+const migration = object('A model migration.', migrationFields);
+
+const callCounts = {
+  callCount: number('Calls started so far.'),
+  endedCallCount: number('Calls that have ended, answered or not.'),
+  failedCallCount: number('Calls that still had an error after their retries.'),
+  spentUsdMicros: usd('What these calls cost.'),
+};
+
+const migrationDetail = object('A model migration with its run and its result.', {
+  ...migrationFields,
+  run: nullableObject(
+    'For a run Roark makes: what was asked for, where it is, and what it has spent. null for an imported result.',
+    {
+      stage: nullableString('Where the run is. null until it has begun its first stage.'),
+      replaySetId: nullableString('The replay set the run replays.'),
+      spendCapUsdMicros: nullableUsd('The cap. The run stops at it with what it has.'),
+      spentUsdMicros: usd('What the run has cost so far.'),
+      estimateAtStart: nullableObject('The totals of the estimate the run was started on.'),
+      canContinue: boolean('Whether continue_model_migration carries the run on.'),
+      canFinish: boolean(
+        'Whether finish_model_migration writes a result from what the run has done, with no more calls.',
+      ),
+      cannotFinishReason: nullableString('Why a stopped run cannot be finished yet. Continue it instead.'),
+      failure: nullableObject('Set while the status is FAILED.', {
+        code: string('Why it failed, such as MODEL_ACCESS_REFUSED or PROVIDER_UNAVAILABLE.'),
+        canContinue: boolean('Whether it can be continued.'),
+      }),
+      stages: array('Calls and spend per kind of call so far.', object('One stage.', callCounts)),
+      sides: array(
+        'The same calls per model and settings.',
+        object('One model and setting.', {
+          model: string("The provider's name for the model."),
+          reasoningEffort: nullableString('The reasoning effort, if any.'),
+          ...callCounts,
+        }),
+      ),
+      stops: array(
+        'Settings that send no more requests of a prompt, and why. Their other prompts carry on.',
+        object('One stop.'),
+      ),
+    },
+  ),
+  result: nullableObject('The result. null while there is none.', {
+    verdict: object('The verdict, its headline and its paragraph.'),
+    currentModel: object('The model in use.'),
+    candidates: array('Each setting compared, with its outcome.', object('One setting.')),
+    parts: array('Each part of the pipeline with its verdict and per-check figures.', object('One part.')),
+    comparison: nullableObject('The model in use against itself and each setting, in total and per prompt.'),
+    openQuestions: array(
+      'What only the customer can decide, each with its possible answers. Answered on the result page in the Roark app.',
+      object('One question.'),
+    ),
+  }),
+});
+
+const money = {
+  lowUsdMicros: nullableUsd("What the customer pays, low. null while Roark's charge is not set."),
+  highUsdMicros: nullableUsd("What the customer pays, high. null while Roark's charge is not set."),
+};
+
+export const modelMigrationOutputSchemas = {
+  listModels: single(
+    object('The models a migration can be started with.', {
+      maxSettingCount: number('The most settings one migration can compare.'),
+      models: array(
+        'Every model, including ones that cannot be used, with blockedReason.',
+        object('A model.', {
+          model: string("The provider's name. Send this, never name."),
+          name: string('Display name.'),
+          reasoningEfforts: array(
+            'Reasoning efforts it takes.',
+            object('A reasoning effort.', {
+              reasoningEffort: string('As the provider spells it, such as low.'),
+              needsResponsesApi: boolean('Whether it can only be asked for on the Responses API.'),
+            }),
+          ),
+          defaultReasoningEffort: nullableString('Its default reasoning effort, if any.'),
+          canBeCurrent: boolean('Whether it can be named as the model in use.'),
+          canBeTested: boolean('Whether it can be a candidate.'),
+          deprecated: boolean('Whether the provider has deprecated it.'),
+          blockedReason: nullableString('Why it cannot be used, such as NO_PRICE or NO_ACCESS.'),
+        }),
+      ),
+    }),
+  ),
+  estimate: single(
+    object('What the migration would cost with these choices, and what stops its start.', {
+      chargeSet: boolean("false while Roark's charge is not set: a start is refused."),
+      totalCallCount: number('Calls the run would make.'),
+      modelCostLowUsdMicros: usd("Model cost of the whole run at the providers' prices, low."),
+      modelCostHighUsdMicros: usd("Model cost of the whole run at the providers' prices, high."),
+      totalLowUsdMicros: nullableUsd('What the customer pays for the run, low.'),
+      totalHighUsdMicros: nullableUsd(
+        'What the customer pays for the run, high: the most it can be charged, and the cap to start with.',
+      ),
+      settings: array(
+        'Each candidate, in the order given.',
+        object('One candidate.', {
+          model: string("The provider's name for the model."),
+          reasoningEffort: nullableString('The reasoning effort, if any.'),
+          problem: nullableString('Set for a setting that cannot be run. It costs nothing.'),
+          ...money,
+        }),
+      ),
+      problems: array('What stops a start with these choices. Empty: it can start.', string('A problem.')),
+      creditBalanceUsdMicros: nullableUsd(
+        "The organization's spendable credit. null when this credential cannot read billing.",
+      ),
+    }),
+  ),
+  createReplaySet: single(
+    object('The new set, waiting for its file, and where to send it.', {
+      replaySet,
+      upload: object('Where and how to send the file: one PUT of the whole file as the body.', {
+        url: string('The signed link to send the file to.'),
+        method: string('PUT.'),
+        headers: object('Send exactly these headers. Any other size or type is refused by the link.'),
+        expiresAt: string('When the link stops working, 15 minutes after it was made, ISO 8601.'),
+      }),
+    }),
+    {
+      curlCommand: string(
+        'A ready command that sends the file to the link. Replace the file path if it is not the one shown.',
+      ),
+      nextSteps: array('What to do after the upload, or instead of it.', string('One step.')),
+    },
+  ),
+  replaySet: single(replaySet),
+  listReplaySets: single(array('Submitted sets, newest first, whatever their status.', replaySet)),
+  listMigrations: {
+    type: 'object',
+    properties: {
+      data: array('Migrations on this page, newest first.', migration),
+      pagination: object('Paging state for this list.', {
+        hasMore: boolean('Whether more rows follow this page.'),
+        nextCursor: nullableString('Pass as after to get the next page. null on the last page.'),
+        total: number('Migrations in the project across all pages.'),
+      }),
+    },
+    required: ['data'],
+  } satisfies OutputSchema,
+  migration: single(migrationDetail),
+};

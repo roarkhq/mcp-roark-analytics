@@ -59,6 +59,17 @@ export const DIRECTORY_SERVER_INSTRUCTIONS =
   'Tools that act inside a project take a project id when the connection is not already pinned to one. ' +
   'list_projects returns the projects this credential can use.';
 
+/** Added to the instructions only when the server lists the model migration tools. */
+export const MODEL_MIGRATION_INSTRUCTIONS =
+  "In projects that have model migrations switched on, it also checks whether an agent can move to other LLMs: it takes sets of recorded model requests, and estimates, starts, and follows model migrations, which spend the organization's Roark credit.";
+
+export const directoryServerInstructions = ({
+  modelMigrationTools = false,
+}: { modelMigrationTools?: boolean | undefined } = {}): string =>
+  modelMigrationTools ?
+    `${DIRECTORY_SERVER_INSTRUCTIONS} ${MODEL_MIGRATION_INSTRUCTIONS}`
+  : DIRECTORY_SERVER_INSTRUCTIONS;
+
 const ACCENTS = [
   'US',
   'US_X_SOUTH',
@@ -140,7 +151,7 @@ const TRANSCRIPT_SOURCES = [
   'CUSTOMER_AGENT_REALTIME',
 ] as const;
 
-class ToolInputError extends Error {
+export class ToolInputError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'ToolInputError';
@@ -148,8 +159,10 @@ class ToolInputError extends Error {
 }
 
 // Every tool talks only to the Roark API, so openWorldHint is false, except
-// run_simulation, which places phone calls to the agent under test.
-const readAnnotations = (title: string) => ({
+// run_simulation, which places phone calls to the agent under test, and the start,
+// continue and cap change of a model migration, which send requests to the model
+// providers or let it send more.
+export const readAnnotations = (title: string) => ({
   title,
   readOnlyHint: true as const,
   destructiveHint: false as const,
@@ -158,7 +171,7 @@ const readAnnotations = (title: string) => ({
 });
 
 // Each write creates a new record, so repeating a call is not idempotent.
-const writeAnnotations = (title: string, { openWorld = false }: { openWorld?: boolean } = {}) => ({
+export const writeAnnotations = (title: string, { openWorld = false }: { openWorld?: boolean } = {}) => ({
   title,
   readOnlyHint: false as const,
   destructiveHint: true as const,
@@ -166,7 +179,7 @@ const writeAnnotations = (title: string, { openWorld = false }: { openWorld?: bo
   openWorldHint: openWorld,
 });
 
-const projectProperty = {
+export const projectProperty = {
   type: 'string' as const,
   description:
     'Roark project id. Required when this connection is not already pinned to one project. list_projects returns the ids this credential can use.',
@@ -189,7 +202,7 @@ const pagingProperties = paging(20);
 
 type JsonSchema = Tool['inputSchema'];
 
-const objectSchema = (properties: JsonSchema['properties'], required?: string[]): JsonSchema => ({
+export const objectSchema = (properties: JsonSchema['properties'], required?: string[]): JsonSchema => ({
   type: 'object',
   properties,
   ...(required && required.length > 0 ? { required } : {}),
@@ -211,10 +224,10 @@ const writeMeta = (resource: string, httpPath: string): Metadata => ({
   httpPath,
 });
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const requireString = (args: Record<string, unknown>, key: string): string => {
+export const requireString = (args: Record<string, unknown>, key: string): string => {
   const value = args[key];
   if (typeof value !== 'string' || value.length === 0) {
     throw new ToolInputError(`${key} is required and must be a non-empty string.`);
@@ -222,7 +235,7 @@ const requireString = (args: Record<string, unknown>, key: string): string => {
   return value;
 };
 
-const optionalString = (args: Record<string, unknown>, key: string): string | undefined => {
+export const optionalString = (args: Record<string, unknown>, key: string): string | undefined => {
   if (args[key] === undefined) return undefined;
   return requireString(args, key);
 };
@@ -319,7 +332,7 @@ const optionalCallProperties = (
   return out;
 };
 
-const requireEnum = <T extends string>(
+export const requireEnum = <T extends string>(
   args: Record<string, unknown>,
   key: string,
   allowed: readonly T[],
@@ -365,7 +378,7 @@ const requireRecord = (args: Record<string, unknown>, key: string): Record<strin
  * that names none. A pinned connector already set `reqContext.project` on the SDK
  * client, so passing the same id again would be a second, conflicting scope.
  */
-const scopedClient = (reqContext: McpRequestContext, args: Record<string, unknown>): Roark => {
+export const scopedClient = (reqContext: McpRequestContext, args: Record<string, unknown>): Roark => {
   if (
     args['project'] !== undefined &&
     (typeof args['project'] !== 'string' || args['project'].length === 0)
@@ -389,7 +402,7 @@ const scopedClient = (reqContext: McpRequestContext, args: Record<string, unknow
  * SDK query type whose `after` is optional, so the returned type has to say
  * the key is absent rather than present-and-undefined.
  */
-const omitUndefined = <T extends Record<string, unknown>>(
+export const omitUndefined = <T extends Record<string, unknown>>(
   value: T,
 ): { [K in keyof T]?: Exclude<T[K], undefined> } => {
   const out: Record<string, unknown> = {};
@@ -452,7 +465,7 @@ const handler =
   }): Promise<ToolCallResult> =>
     callApi(() => fn(reqContext, args ?? {}));
 
-const defineTool = (
+export const defineTool = (
   name: string,
   title: string,
   description: string,

@@ -80,6 +80,7 @@ const newServer = async ({
     stainlessApiKey,
     customInstructionsPath,
     toolSurface: toolSurfaceFor(mcpOptions),
+    modelMigrationTools: mcpOptions.modelMigrationTools,
   });
 
   let upstreamClientEnvs: Record<string, string> | undefined;
