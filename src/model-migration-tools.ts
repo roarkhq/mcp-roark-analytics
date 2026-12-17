@@ -192,8 +192,17 @@ export const uploadCurlCommand = (
 const withUploadSteps = (response: unknown, filePath: string): unknown => {
   if (!isRecord(response) || !isRecord(response['data'])) return response;
   const { replaySet, upload } = response['data'];
-  if (!isRecord(upload) || typeof upload['url'] !== 'string' || !isRecord(upload['headers'])) return response;
-  const method = typeof upload['method'] === 'string' ? upload['method'] : 'PUT';
+  // The link is signed for one PUT. Anything else is not a link this command can use, so the body
+  // goes back as the API sent it, without a command.
+  if (
+    !isRecord(upload) ||
+    typeof upload['url'] !== 'string' ||
+    upload['method'] !== 'PUT' ||
+    !isRecord(upload['headers'])
+  ) {
+    return response;
+  }
+  const method = 'PUT';
   const replaySetId =
     isRecord(replaySet) && typeof replaySet['id'] === 'string' ? replaySet['id'] : undefined;
   return {
