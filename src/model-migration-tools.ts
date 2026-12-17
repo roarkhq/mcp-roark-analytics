@@ -83,7 +83,7 @@ const INSUFFICIENT_PERMISSIONS = 'insufficient_permissions';
 const INSUFFICIENT_PERMISSIONS_TEXT: Record<Operation, string> = {
   read: 'This connection may not read model migrations in this project: that needs the agent read permission (agent:read). A project admin signs the connector in again and, on the consent page, grants the agent read permission. The model migration writes also need WRITE access with the agent update permission (agent:update).',
   write:
-    'This connection may not change model migrations in this project. Every model migration write needs WRITE access and the agent update permission (agent:update), and this connection has them only if they were granted when it was signed in. A project admin signs the connector in again and, on the consent page, grants WRITE with the agent update permission. If they were granted, the role in the project of the person who signed it in may not allow updating agents, which a project owner can change.',
+    'This connection may not change model migrations in this project. Every model migration write needs WRITE access and the agent update permission (agent:update), and this connection has them only if they were granted when it was signed in. A project admin signs the connector in again and, on the consent page, grants WRITE with the agent update permission. If they were granted, the role in the project of the person who signed it in may not allow updating agents, which a project admin can change.',
 };
 
 const refusalCode = (error: APIError): string | undefined => {
