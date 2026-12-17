@@ -1,5 +1,12 @@
 # Changelog
 
+## [6.56.0](https://github.com/roarkhq/mcp-roark-analytics/compare/v6.55.0...v6.56.0) (2026-12-17)
+
+
+### Features
+
+* **mcp:** model migration tools on the directory surface ([#424](https://github.com/roarkhq/mcp-roark-analytics/issues/424)) ([18d60c3](https://github.com/roarkhq/mcp-roark-analytics/commit/18d60c3cea13629200140fdcf8b859eb1920dc50))
+
 ## [6.55.0](https://github.com/roarkhq/mcp-roark-analytics/compare/v6.54.0...v6.55.0) (2026-12-17)
 
 
