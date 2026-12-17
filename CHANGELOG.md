@@ -1,5 +1,12 @@
 # Changelog
 
+## [6.61.0](https://github.com/roarkhq/mcp-roark-analytics/compare/v6.60.0...v6.61.0) (2026-12-17)
+
+
+### Features
+
+* **mcp:** the OAuth connector lists model migration tools only where customer-api says they work ([#438](https://github.com/roarkhq/mcp-roark-analytics/issues/438)) ([c550329](https://github.com/roarkhq/mcp-roark-analytics/commit/c550329500185035a542265373d87adce68c8a5a))
+
 ## [6.60.0](https://github.com/roarkhq/mcp-roark-analytics/compare/v6.59.1...v6.60.0) (2026-12-17)
 
 
