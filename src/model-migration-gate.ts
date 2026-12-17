@@ -13,13 +13,16 @@
 //
 // One GET per credential and connector every five minutes, deduplicated while in flight. It fails
 // closed. A refusal, a 5xx, a timeout or a body that is not a project list lists no model migration
-// tools and is not cached, so the next request asks again. A project without the field (a
-// customer-api that has not shipped it) reads as false, like a project without the switches.
+// tools, and that answer is kept for thirty seconds only, so a customer-api that recovers is asked
+// again soon, without one GET per request while it is down. customer-api sends the field only when
+// true, so a project without it reads as false, like a project without the switches. That includes
+// a customer-api that has not shipped it.
 
 import { createHash } from 'node:crypto';
 import type { Connector } from './oauth';
 
 const MODEL_MIGRATIONS_CACHE_TTL_MS = 5 * 60_000;
+const MODEL_MIGRATIONS_FAILURE_TTL_MS = 30_000;
 const MODEL_MIGRATIONS_CHECK_TIMEOUT_MS = 3_000;
 
 /** Bounded, and keyed by a hash of the credential, for the same reasons as the bearer verdicts. */
@@ -52,8 +55,14 @@ const availableIn = (body: unknown, connector: Connector): boolean | undefined =
   if (!Array.isArray(projects)) return undefined;
   const says = (project: unknown) => isRecord(project) && project['modelMigrationsAvailable'] === true;
   if (connector.kind === 'project') {
+    // The id comes from the connector URL as typed; customer-api answers with lower-case UUIDs.
+    const pinned = connector.projectId.toLowerCase();
     return projects.some(
-      (project) => isRecord(project) && project['id'] === connector.projectId && says(project),
+      (project) =>
+        isRecord(project) &&
+        typeof project['id'] === 'string' &&
+        project['id'].toLowerCase() === pinned &&
+        says(project),
     );
   }
   return projects.some(says);
@@ -65,6 +74,8 @@ export interface ModelMigrationsAvailableDeps {
   fetchImpl?: typeof fetch;
   now?: () => number;
   ttlMs?: number;
+  /** How long a failed check is kept. */
+  failureTtlMs?: number;
   timeoutMs?: number;
 }
 
@@ -79,9 +90,10 @@ export const modelMigrationsAvailable = async (
     fetchImpl = fetch,
     now = Date.now,
     ttlMs = MODEL_MIGRATIONS_CACHE_TTL_MS,
+    failureTtlMs = MODEL_MIGRATIONS_FAILURE_TTL_MS,
     timeoutMs = MODEL_MIGRATIONS_CHECK_TIMEOUT_MS,
   } = deps;
-  const pinned = connector.kind === 'project' ? connector.projectId : '*';
+  const pinned = connector.kind === 'project' ? connector.projectId.toLowerCase() : '*';
   const key = `${createHash('sha256').update(token).digest('hex')}:${pinned}`;
 
   const cached = answers.get(key);
@@ -102,7 +114,10 @@ export const modelMigrationsAvailable = async (
     } catch {
       available = undefined;
     }
-    if (available === undefined) return false;
+    if (available === undefined) {
+      remember(key, false, now() + failureTtlMs);
+      return false;
+    }
     remember(key, available, now() + ttlMs);
     return available;
   })();

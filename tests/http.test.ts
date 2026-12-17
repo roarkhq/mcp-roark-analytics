@@ -93,10 +93,13 @@ beforeAll(() => {
       projectsCalls.push(authorization);
       if (authorization === `Bearer ${PROJECTS_DOWN_TOKEN}`)
         return Promise.resolve(new Response(null, { status: 503 }));
+      // Like customer-api, the field is sent only when true.
       const available = authorization === `Bearer ${LIVE_TOKEN}`;
       return Promise.resolve(
         new Response(
-          JSON.stringify({ data: { projects: [{ id: PROJECT, modelMigrationsAvailable: available }] } }),
+          JSON.stringify({
+            data: { projects: [{ id: PROJECT, ...(available && { modelMigrationsAvailable: true }) }] },
+          }),
           { status: 200, headers: { 'content-type': 'application/json' } },
         ),
       );
@@ -429,6 +432,12 @@ describe('model migration tools on the OAuth connector', () => {
     await listTools(on, LIVE_TOKEN);
     await listTools(on, LIVE_TOKEN);
     expect(projectsCalls).toEqual([`Bearer ${LIVE_TOKEN}`]);
+  });
+
+  it('does not ask on the code surface, which never lists them', async () => {
+    const body = await listTools({ ...on, toolSurface: 'code' }, LIVE_TOKEN);
+    expect(body).not.toContain('model_migration');
+    expect(projectsCalls).toEqual([]);
   });
 
   it('neither lists them nor asks when the server option is off', async () => {

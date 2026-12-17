@@ -101,6 +101,17 @@ describe('modelMigrationsAvailable', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 
+  it('matches the pinned project whatever the case of the connector URL', async () => {
+    const fetchImpl = fetchReturning(() => listing(project(PINNED, true)));
+    const upper: Connector = { kind: 'project', projectId: PINNED.toUpperCase() };
+    const deps = { baseURL: BASE, fetchImpl: fetchImpl as any };
+
+    expect(await modelMigrationsAvailable('tok', upper, deps)).toBe(true);
+    // One answer for the project, however its id is typed.
+    expect(await modelMigrationsAvailable('tok', PROJECT, deps)).toBe(true);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps answers apart per credential and per pinned project', async () => {
     const fetchImpl = fetchReturning(() => listing(project(OTHER, true), project(PINNED, false)));
     const deps = { baseURL: BASE, fetchImpl: fetchImpl as any };
@@ -123,13 +134,19 @@ describe('modelMigrationsAvailable', () => {
         throw new TypeError('fetch failed');
       },
     ],
-  ] as const)('fails closed on %s, and does not keep that answer', async (_name, failure) => {
+  ] as const)('fails closed on %s, and keeps that answer for thirty seconds only', async (_name, failure) => {
+    let clock = 0;
     let failing = true;
     const fetchImpl = jest.fn(async () => (failing ? failure() : listing(project(PINNED, true))));
-    const deps = { baseURL: BASE, fetchImpl: fetchImpl as any };
+    const deps = { baseURL: BASE, fetchImpl: fetchImpl as any, now: () => clock };
 
     expect(await modelMigrationsAvailable('tok', ORG_WIDE, deps)).toBe(false);
     failing = false;
+    clock = 30_000 - 1;
+    expect(await modelMigrationsAvailable('tok', ORG_WIDE, deps)).toBe(false);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+
+    clock = 30_000 + 1;
     expect(await modelMigrationsAvailable('tok', ORG_WIDE, deps)).toBe(true);
     expect(fetchImpl).toHaveBeenCalledTimes(2);
   });

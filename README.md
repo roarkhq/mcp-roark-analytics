@@ -179,8 +179,8 @@ On the OAuth connector the option is necessary but not enough: each credential s
 migration tools only where customer-api's `GET /v1/projects` reports `modelMigrationsAvailable`
 (`src/model-migration-gate.ts`). A connector pinned to a project needs that project; an unpinned
 one needs any project the credential reaches. The answer is kept for five minutes per credential.
-If the list cannot be read, the tools are not listed. Local and non-OAuth servers follow the option
-alone.
+If the list cannot be read, the tools are not listed, and the list is asked for again after thirty
+seconds. Local and non-OAuth servers follow the option alone.
 
 The access token the authorization server issues **is a Roark API key**: it is minted on the
 consent page with the permissions the user picked (same picker as the CLI login), expires, and

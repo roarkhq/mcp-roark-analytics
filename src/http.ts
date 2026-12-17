@@ -73,8 +73,9 @@ const newServer = async ({
     });
     authOptions = authorized;
     // The option turns the model migration tools on for the server; each credential still sees
-    // them only where customer-api says they can be used (src/model-migration-gate.ts).
-    if (modelMigrationTools === true) {
+    // them only where customer-api says they can be used (src/model-migration-gate.ts). Only the
+    // directory surface lists them, so only it asks.
+    if (modelMigrationTools === true && toolSurfaceFor(mcpOptions) === 'directory') {
       modelMigrationTools = await modelMigrationsAvailable(authorized.bearerToken, connector, {
         baseURL: resolveApiBaseUrl(clientOptions),
       });
