@@ -279,7 +279,7 @@ const tool = (
     outputSchema,
     annotations,
     metadata,
-    plainRefusals(metadata.operation === 'write' ? 'write' : 'read', fn),
+    plainRefusals(metadata.operation, fn),
   );
 
 const client = (reqContext: McpRequestContext, args: Record<string, unknown>): Roark =>
