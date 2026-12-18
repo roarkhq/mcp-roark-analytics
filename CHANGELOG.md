@@ -1,5 +1,12 @@
 # Changelog
 
+## [6.84.0](https://github.com/roarkhq/mcp-roark-analytics/compare/v6.83.0...v6.84.0) (2026-12-18)
+
+
+### Features
+
+* **mcp:** start a model migration over the MCP with everything the page asks for ([#487](https://github.com/roarkhq/mcp-roark-analytics/issues/487)) ([e64f2e3](https://github.com/roarkhq/mcp-roark-analytics/commit/e64f2e322cb1c0113dce026e71b61b3163cc7fe9))
+
 ## [6.83.0](https://github.com/roarkhq/mcp-roark-analytics/compare/v6.82.0...v6.83.0) (2026-12-18)
 
 
