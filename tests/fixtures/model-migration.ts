@@ -74,7 +74,7 @@ export const createdReplaySet = {
 
 export const modelOptions = {
   data: {
-    maxSettingCount: 6,
+    maxSettingCount: 13,
     models: [
       {
         model: 'gpt-4.1',
@@ -168,8 +168,10 @@ export const estimate = {
     promptsOnOtherModel: [],
     unpricedRecordedModels: [],
     unknownRecordedNames: [],
+    unnamedRecordedNames: [],
     recordedModels: [{ model: 'gpt-4.1', requestCount: 1840 }],
     problems: [],
+    simulationQuestions: [],
     creditBalanceUsdMicros: null,
   },
 };

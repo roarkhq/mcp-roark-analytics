@@ -56,7 +56,7 @@ export const DIRECTORY_SERVER_INSTRUCTIONS =
   'This server reads agents, calls, transcripts, simulation results, and metrics, ' +
   'and it can create agents, phone endpoints, personas, and customer flows, and start simulations, in the signed-in account. ' +
   'Each tool does one of those things. ' +
-  'Tools that act inside a project take a project id when the connection is not already pinned to one. ' +
+  'Tools that act inside a project take a project id. Left out, they act on the project the connection is pinned to, else on the default project of the credential. ' +
   'list_projects returns the projects this credential can use.';
 
 /** Added to the instructions only when the server lists the model migration tools. */
@@ -184,7 +184,7 @@ export const writeAnnotations = (title: string, { openWorld = false }: { openWor
 export const projectProperty = {
   type: 'string' as const,
   description:
-    'Roark project id. Required when this connection is not already pinned to one project. list_projects returns the ids this credential can use.',
+    "Roark project id. Left out: the project this connection is pinned to, else the credential's default project; a credential with neither is refused and needs one named. list_projects returns the ids this credential can use.",
 };
 
 /** `after` and `limit`, with the page size the endpoint uses when `limit` is omitted. */
@@ -376,9 +376,10 @@ const requireRecord = (args: Record<string, unknown>, key: string): Record<strin
 };
 
 /**
- * The unpinned connector (`/mcp`) has no project, and customer-api rejects a call
- * that names none. A pinned connector already set `reqContext.project` on the SDK
- * client, so passing the same id again would be a second, conflicting scope.
+ * The SDK client for the project the call names, else the connection's own. A pinned connector
+ * already set `reqContext.project` on the SDK client, so passing the same id again would be a
+ * second, conflicting scope. With neither, the call names no project and customer-api acts on the
+ * credential's default project, or refuses it when the credential has none.
  */
 export const scopedClient = (reqContext: McpRequestContext, args: Record<string, unknown>): Roark => {
   if (
@@ -388,13 +389,35 @@ export const scopedClient = (reqContext: McpRequestContext, args: Record<string,
     throw new ToolInputError('project must be a non-empty string.');
   }
   const project = typeof args['project'] === 'string' ? args['project'] : reqContext.project;
-  if (!project) {
-    throw new ToolInputError(
-      'This connection is not pinned to a project. Pass a project id. list_projects returns the projects this credential can use.',
+  if (!project || project === reqContext.project) return reqContext.client;
+  return reqContext.client.withOptions({ project });
+};
+
+/** customer-api's code for a call that names no project from a credential that has no default. */
+const PROJECT_REQUIRED_CODE = 'missing_required_field';
+
+/**
+ * Says what to pass when a call that named no project is refused for naming none. customer-api
+ * words that refusal for a raw HTTP caller (a header); a tool takes `project` instead.
+ */
+const withProjectHint = (
+  error: unknown,
+  reqContext: McpRequestContext,
+  args: Record<string, unknown>,
+): unknown => {
+  if (
+    error instanceof APIError &&
+    error.status === 400 &&
+    args['project'] === undefined &&
+    !reqContext.project &&
+    isRecord(error.error) &&
+    error.error['code'] === PROJECT_REQUIRED_CODE
+  ) {
+    return new Error(
+      `${error.message} If it is the project that is missing, pass project: a call that names none acts on the credential's default project, and this credential has none it may use. list_projects returns the projects this credential can use.`,
     );
   }
-  if (project === reqContext.project) return reqContext.client;
-  return reqContext.client.withOptions({ project });
+  return error;
 };
 
 /**
@@ -465,7 +488,14 @@ const handler =
     reqContext: McpRequestContext;
     args: Record<string, unknown> | undefined;
   }): Promise<ToolCallResult> =>
-    callApi(() => fn(reqContext, args ?? {}));
+    callApi(async () => {
+      const given = args ?? {};
+      try {
+        return await fn(reqContext, given);
+      } catch (error) {
+        throw withProjectHint(error, reqContext, given);
+      }
+    });
 
 export const defineTool = (
   name: string,

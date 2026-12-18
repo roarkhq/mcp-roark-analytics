@@ -13,6 +13,7 @@ import {
   PROJECT_ID,
   REPLAY_SET_ID,
   createdReplaySet,
+  estimate,
   modelMigrationInputs,
   modelMigrationResponses,
 } from './fixtures/model-migration';
@@ -168,16 +169,88 @@ describe('model migration tools: the request each one sends', () => {
     expect(seen[0]!.project).toBe(other);
   });
 
-  it('asks for a project when the connection is not pinned, and sends nothing', async () => {
-    const { client, seen } = stubClient(200, {});
+  it("sends a call that names no project without one when the connection is not pinned, so the API takes the credential's default", async () => {
+    const { client, seen } = stubClient(200, createdReplaySet);
+    const result = await toolByName('create_replay_set').handler({
+      reqContext: { client, project: undefined },
+      args: modelMigrationInputs['create_replay_set']!,
+    });
+
+    expect(result.isError).toBeUndefined();
+    expect(seen).toHaveLength(1);
+    expect(seen[0]!.project).toBeNull();
+  });
+
+  it('says to pass project when the API refuses a call that names none from a credential with no default', async () => {
+    const { client } = stubClient(400, {
+      type: 'validation',
+      code: 'missing_required_field',
+      message: 'This credential is not tied to a single project.',
+    });
     const result = await toolByName('list_model_migrations').handler({
       reqContext: { client, project: undefined },
       args: {},
     });
 
     expect(result.isError).toBe(true);
-    expect(text(result)).toMatch(/project id/);
-    expect(seen).toEqual([]);
+    expect(text(result)).toMatch(/not tied to a single project/);
+    expect(text(result)).toMatch(/pass project: .* has none it may use\. list_projects/);
+  });
+
+  it('adds no project advice to a refusal of a call that named its project', async () => {
+    const { client } = stubClient(400, {
+      type: 'validation',
+      code: 'missing_required_field',
+      message: 'Something else is missing.',
+    });
+    const result = await toolByName('list_model_migrations').handler({
+      reqContext: { client, project: undefined },
+      args: { project: PROJECT_ID },
+    });
+
+    expect(result.isError).toBe(true);
+    expect(text(result)).not.toMatch(/pass project/);
+  });
+
+  it('sends up to the 13 settings the API takes', async () => {
+    const candidates = Array.from({ length: 13 }, (_, index) => ({ model: `model-${index}` }));
+    const { result, seen } = await run('estimate_model_migration', { ...choices, candidates });
+
+    expect(result.isError).toBeUndefined();
+    expect((seen[0]!.body as { candidates: unknown[] }).candidates).toHaveLength(13);
+  });
+
+  it('sends a second effort for router, guard, signal and filler prompts', async () => {
+    const candidates = [
+      { model: 'gpt-5.1', reasoningEffort: 'low', helperReasoningEffort: 'none' },
+      { model: 'gpt-5.1', reasoningEffort: 'medium', helperReasoningEffort: null },
+    ];
+    const platformAnswers = { apiFamilyMayChange: 'NO', reasoningEffortPerPrompt: 'YES' };
+    for (const name of ['estimate_model_migration', 'start_model_migration']) {
+      const { seen } = await run(name, { ...modelMigrationInputs[name], candidates, platformAnswers });
+      expect([name, (seen[0]!.body as { candidates: unknown }).candidates]).toEqual([name, candidates]);
+    }
+  });
+
+  it('sends the models recorded names stand for on the estimate and the start', async () => {
+    const namedModels = [{ recordedName: 'quillmere-small', model: 'gpt-4.1-mini' }];
+    for (const name of ['estimate_model_migration', 'start_model_migration']) {
+      const { seen } = await run(name, { ...modelMigrationInputs[name], namedModels });
+      expect([name, (seen[0]!.body as { namedModels: unknown }).namedModels]).toEqual([name, namedModels]);
+    }
+  });
+
+  it("sends the customer's answers to the estimate's simulation questions on the start", async () => {
+    const simulationAnswers = [
+      { questionId: 'a1b2c3d4e5f60718', answer: 'YES' },
+      { questionId: '0f1e2d3c4b5a6978', answer: 'NO' },
+    ];
+    const { seen } = await run('start_model_migration', {
+      ...modelMigrationInputs['start_model_migration'],
+      simulationAnswers,
+    });
+
+    expect((seen[0]!.body as { simulationAnswers: unknown }).simulationAnswers).toEqual(simulationAnswers);
   });
 
   it('sends a candidate with no reasoning effort without one, and a null one as null', async () => {
@@ -434,9 +507,47 @@ describe('model migration tools: inputs refused before any request', () => {
     ['start_model_migration', { ...start, candidates: [] }, /candidates is required/],
     [
       'start_model_migration',
-      { ...start, candidates: Array.from({ length: 7 }, () => ({ model: 'gpt-5.1' })) },
-      /1 to 6/,
+      { ...start, candidates: Array.from({ length: 14 }, () => ({ model: 'gpt-5.1' })) },
+      /1 to 13/,
     ],
+    [
+      'start_model_migration',
+      { ...start, candidates: [{ model: 'gpt-5.1', helperReasoningEffort: '' }] },
+      /candidates\[0\]\.helperReasoningEffort must be a non-empty string or null/,
+    ],
+    [
+      'estimate_model_migration',
+      { ...choices, namedModels: [{ recordedName: 'quillmere-small' }] },
+      /namedModels\[0\]\.model is required/,
+    ],
+    [
+      'start_model_migration',
+      {
+        ...start,
+        namedModels: [
+          { recordedName: 'quillmere-small', model: 'gpt-4.1-mini' },
+          { recordedName: 'quillmere-small', model: 'gpt-4.1' },
+        ],
+      },
+      /namedModels gives recordedName quillmere-small more than once/,
+    ],
+    [
+      'start_model_migration',
+      { ...start, simulationAnswers: [{ questionId: 'a1b2c3d4e5f60718', answer: 'MAYBE' }] },
+      /simulationAnswers\[0\]\.answer must be one of: YES, NO/,
+    ],
+    [
+      'start_model_migration',
+      {
+        ...start,
+        simulationAnswers: [
+          { questionId: 'a1b2c3d4e5f60718', answer: 'YES' },
+          { questionId: 'a1b2c3d4e5f60718', answer: 'NO' },
+        ],
+      },
+      /simulationAnswers gives questionId a1b2c3d4e5f60718 more than once/,
+    ],
+    ['start_model_migration', { ...start, simulationAnswers: 'YES' }, /simulationAnswers must be an array/],
     [
       'start_model_migration',
       { ...start, candidates: [{ reasoningEffort: 'low' }] },
@@ -632,5 +743,105 @@ describe('model migration tools: off unless the server is started with them', ()
       process.env[ENV] = 'false';
       expect(parse([])).toBe(false);
     });
+  });
+});
+
+describe('model migration tools: what the customer is asked before a start', () => {
+  const question = {
+    id: 'a1b2c3d4e5f60718',
+    kind: 'SIGNAL_RECORD',
+    question:
+      "May Roark rebuild the running record in signal's notes from tool calls only? Rebuilt that way, it matched 12 of the 15 notes Roark read from your recordings.",
+    promptKey: 'signal',
+    toolName: null,
+    toPromptKey: null,
+    callCount: null,
+    conversationCount: null,
+    rebuiltNoteCount: 12,
+    noteCount: 15,
+  };
+  const body = {
+    data: {
+      ...estimate.data,
+      simulationQuestions: [question],
+      unnamedRecordedNames: ['quillmere-large', 'quillmere-small'],
+      suggestedNamedModels: [{ recordedName: 'quillmere-small', model: 'gpt-4.1-mini' }],
+    },
+  };
+
+  it('estimate_model_migration puts each question, guess and unknown name in askTheCustomer', async () => {
+    const { result } = await run('estimate_model_migration', choices, { body });
+
+    expect(result.isError).toBeUndefined();
+    const content = result.structuredContent as { askTheCustomer: string[]; data: unknown };
+    expect(content.data).toEqual(body.data);
+    expect(content.askTheCustomer).toHaveLength(3);
+    const [simulation, suggested, unnamed] = content.askTheCustomer;
+    expect(simulation).toContain(question.question);
+    expect(simulation).toContain(`simulationAnswers as { questionId: '${question.id}', answer: 'YES' }`);
+    expect(simulation).toMatch(/plays no simulated conversations/);
+    expect(suggested).toContain("'quillmere-small'");
+    expect(suggested).toMatch(/Roark's guess is that it is gpt-4\.1-mini/);
+    expect(suggested).toMatch(/namedModels/);
+    expect(suggested).toMatch(/start_model_migration/);
+    expect(unnamed).toContain("'quillmere-large'");
+    expect(unnamed).toMatch(/run as currentModel/);
+    expect(unnamed).toMatch(/namedModels/);
+
+    const validator = new AjvJsonSchemaValidator();
+    const check = validator.getValidator(
+      toolByName('estimate_model_migration').tool.outputSchema as Parameters<
+        typeof validator.getValidator
+      >[0],
+    )(result.structuredContent);
+    expect([check.valid, check.errorMessage]).toEqual([true, undefined]);
+  });
+
+  it('estimate_model_migration has nothing to ask when the estimate asks nothing', async () => {
+    const { result } = await run('estimate_model_migration', choices);
+    expect((result.structuredContent as { askTheCustomer: string[] }).askTheCustomer).toEqual([]);
+  });
+
+  it('tells the client to put the questions to the customer and send the answers on the start', () => {
+    const estimateText = toolByName('estimate_model_migration').tool.description ?? '';
+    expect(estimateText).toMatch(/askTheCustomer/);
+    expect(estimateText).toMatch(/never answer them yourself/);
+    expect(estimateText).toMatch(/simulationAnswers and namedModels/);
+    expect(toolByName('start_model_migration').tool.description).toMatch(/askTheCustomer/);
+  });
+});
+
+describe('model migration tools: the choices their input schemas take', () => {
+  type Properties = Record<string, { maxItems?: number; items?: { properties?: Record<string, unknown> } }>;
+  const propertiesOf = (name: string) => toolByName(name).tool.inputSchema.properties as Properties;
+
+  it.each(['estimate_model_migration', 'start_model_migration'])(
+    '%s takes 13 settings, a second effort for helper prompts, and namedModels',
+    (name) => {
+      const properties = propertiesOf(name);
+      expect(properties['candidates']!.maxItems).toBe(13);
+      expect(Object.keys(properties['candidates']!.items!.properties!)).toEqual([
+        'model',
+        'reasoningEffort',
+        'helperReasoningEffort',
+      ]);
+      expect(Object.keys(properties['namedModels']!.items!.properties!)).toEqual(['recordedName', 'model']);
+      expect(toolByName(name).tool.inputSchema.required).not.toContain('namedModels');
+    },
+  );
+
+  it('start_model_migration takes simulationAnswers, and the estimate does not', () => {
+    expect(
+      Object.keys(propertiesOf('start_model_migration')['simulationAnswers']!.items!.properties!),
+    ).toEqual(['questionId', 'answer']);
+    expect(propertiesOf('estimate_model_migration')['simulationAnswers']).toBeUndefined();
+    expect(toolByName('start_model_migration').tool.inputSchema.required).not.toContain('simulationAnswers');
+  });
+
+  it('agrees with the setting limit list_migration_models reports', () => {
+    const { data } = modelMigrationResponses['list_migration_models'] as {
+      data: { maxSettingCount: number };
+    };
+    expect(propertiesOf('start_model_migration')['candidates']!.maxItems).toBe(data.maxSettingCount);
   });
 });
