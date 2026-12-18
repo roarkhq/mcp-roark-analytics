@@ -212,9 +212,10 @@ user credential used on `/mcp/<projectId>` acts on that project only.
 
 #### Choosing a project on the unpinned connector
 
-The unpinned connector deliberately sets no project, because there is no single right answer: the
-credential reaches several. On the directory tool set, pass `project` to the tool. `list_projects`
-returns the ids. On the code tool, name one per call:
+The unpinned connector sets no project of its own. On the directory tool set, pass `project` to the
+tool; `list_projects` returns the ids. A call that names none acts on the credential's only project
+when `GET /v1/projects` lists exactly one. When it lists several, or cannot be read, the call is
+refused and nothing is sent. On the code tool, name one per call:
 
 ```js
 async function run(client) {
@@ -222,7 +223,7 @@ async function run(client) {
 }
 ```
 
-Calls that name no project fail with `400` and a message listing where to find the available ones
+On the code tool, calls that name no project fail with `400` and a message listing where to find the available ones
 (`GET /v1/projects`). This is the `project` client option rather than a default header on purpose:
 a default header would win over `withOptions`, and a pinned connector could then never reach
 another project the credential legitimately covers.

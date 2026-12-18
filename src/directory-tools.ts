@@ -56,7 +56,7 @@ export const DIRECTORY_SERVER_INSTRUCTIONS =
   'This server reads agents, calls, transcripts, simulation results, and metrics, ' +
   'and it can create agents, phone endpoints, personas, and customer flows, and start simulations, in the signed-in account. ' +
   'Each tool does one of those things. ' +
-  'Tools that act inside a project take a project id when the connection is not already pinned to one. ' +
+  'Tools that act inside a project take a project id when the connection is not already pinned to one and the credential reaches more than one project; with exactly one, a call that names none acts on it. ' +
   'list_projects returns the projects this credential can use.';
 
 /** Added to the instructions only when the server lists the model migration tools. */
@@ -182,7 +182,7 @@ export const writeAnnotations = (title: string, { openWorld = false }: { openWor
 export const projectProperty = {
   type: 'string' as const,
   description:
-    'Roark project id. Required when this connection is not already pinned to one project. list_projects returns the ids this credential can use.',
+    'Roark project id. Left out on a connection not pinned to a project, the call acts on the only project the credential reaches; when it reaches more than one, name the one the person means. list_projects returns the ids this credential can use.',
 };
 
 /** `after` and `limit`, with the page size the endpoint uses when `limit` is omitted. */
@@ -373,9 +373,12 @@ const requireRecord = (args: Record<string, unknown>, key: string): Record<strin
   return value;
 };
 
+const NOT_PINNED =
+  'This connection is not pinned to a project, so this call must name one. Ask the person which project they mean if it is not clear, and pass it as project. list_projects returns the projects this credential can use.';
+
 /**
- * The unpinned connector (`/mcp`) has no project, and customer-api rejects a call
- * that names none. A pinned connector already set `reqContext.project` on the SDK
+ * The unpinned connector (`/mcp`) has no project of its own; a tool that takes one has already
+ * filled in the credential's only project when the call named none (`handler`). A pinned connector already set `reqContext.project` on the SDK
  * client, so passing the same id again would be a second, conflicting scope.
  */
 export const scopedClient = (reqContext: McpRequestContext, args: Record<string, unknown>): Roark => {
@@ -387,9 +390,7 @@ export const scopedClient = (reqContext: McpRequestContext, args: Record<string,
   }
   const project = typeof args['project'] === 'string' ? args['project'] : reqContext.project;
   if (!project) {
-    throw new ToolInputError(
-      'This connection is not pinned to a project, so this call must name one. Ask the person which project they mean if it is not clear, and pass it as project. list_projects returns the projects this credential can use.',
-    );
+    throw new ToolInputError(NOT_PINNED);
   }
   if (project === reqContext.project) return reqContext.client;
   return reqContext.client.withOptions({ project });
@@ -454,8 +455,39 @@ const callApi = async (fn: () => Promise<unknown>): Promise<ToolCallResult> => {
   }
 };
 
+/**
+ * The project a call that names none acts on, on a connection not pinned to one: the credential's
+ * only project. It is used only when the credential's project list was read and holds exactly one.
+ * Several projects, none, a list that cannot be read, or one that fails refuse the call, and
+ * nothing is sent.
+ */
+const onlyProject = async (reqContext: McpRequestContext): Promise<string> => {
+  let projects: unknown;
+  try {
+    const listed: unknown = await reqContext.client.project.list();
+    const data = isRecord(listed) ? listed['data'] : undefined;
+    projects = isRecord(data) ? data['projects'] : undefined;
+  } catch (error) {
+    throw new ToolInputError(
+      `This connection is not pinned to a project, and the projects this credential reaches could not be read (${error instanceof Error ? error.message : String(error)}), so nothing was sent. Pass project. list_projects returns the projects this credential can use.`,
+    );
+  }
+  if (Array.isArray(projects) && projects.length === 1) {
+    const only: unknown = projects[0];
+    const id = isRecord(only) ? only['id'] : undefined;
+    if (typeof id === 'string' && id.length > 0) return id;
+  }
+  if (Array.isArray(projects) && projects.length > 1) throw new ToolInputError(NOT_PINNED);
+  throw new ToolInputError(
+    'This connection is not pinned to a project, and the projects this credential reaches could not be read as a list of exactly one, so nothing was sent. Pass project. list_projects returns the projects this credential can use.',
+  );
+};
+
 const handler =
-  (fn: (reqContext: McpRequestContext, args: Record<string, unknown>) => Promise<unknown>) =>
+  (
+    fn: (reqContext: McpRequestContext, args: Record<string, unknown>) => Promise<unknown>,
+    { takesProject }: { takesProject: boolean },
+  ) =>
   async ({
     reqContext,
     args,
@@ -463,7 +495,13 @@ const handler =
     reqContext: McpRequestContext;
     args: Record<string, unknown> | undefined;
   }): Promise<ToolCallResult> =>
-    callApi(() => fn(reqContext, args ?? {}));
+    callApi(async () => {
+      const given = args ?? {};
+      if (takesProject && given['project'] === undefined && !reqContext.project) {
+        return fn(reqContext, { ...given, project: await onlyProject(reqContext) });
+      }
+      return fn(reqContext, given);
+    });
 
 export const defineTool = (
   name: string,
@@ -484,7 +522,7 @@ export const defineTool = (
     outputSchema,
     annotations,
   },
-  handler: handler(fn),
+  handler: handler(fn, { takesProject: 'project' in (inputSchema.properties ?? {}) }),
 });
 
 const endpointSchema = {
