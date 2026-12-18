@@ -259,13 +259,15 @@ describe('directory tool annotations', () => {
   });
 
   // run_simulation places phone calls; a model migration's start and continue send the recorded
-  // requests to the model providers, and a higher cap lets a running one send more.
+  // requests to the model providers, a higher cap lets a running one send more, and an answer
+  // with a confirmed cost starts a re-run.
   it('marks only the tools that reach outside Roark as open-world', () => {
     const openWorld = tools
       .filter(({ tool }) => tool.annotations?.openWorldHint)
       .map(({ tool }) => tool.name)
       .sort();
     expect(openWorld).toEqual([
+      'answer_model_migration_question',
       'continue_model_migration',
       'run_simulation',
       'set_model_migration_spend_cap',

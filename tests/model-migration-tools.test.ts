@@ -108,6 +108,18 @@ describe('model migration tools: the request each one sends', () => {
       { spendCapUsdMicros: 60_000_000 },
     ],
     ['finish_model_migration', 'POST', `/v1/model-migration/${MIGRATION_ID}/finish`, undefined],
+    [
+      'answer_model_migration_question',
+      'POST',
+      `/v1/model-migration/${MIGRATION_ID}/question/handover-to-self/answer`,
+      { answerId: 'refused', resultVersion: 'rev-3', confirmedRerunUsdMicros: 840_000 },
+    ],
+    [
+      'clear_model_migration_answer',
+      'DELETE',
+      `/v1/model-migration/${MIGRATION_ID}/question/handover-to-self/answer`,
+      undefined,
+    ],
   ])('%s sends %s %s', async (name, method, path, body) => {
     const { result, seen } = await run(name, modelMigrationInputs[name] ?? {});
 
@@ -463,6 +475,26 @@ describe('model migration tool descriptions', () => {
     expect(toolByName('set_model_migration_spend_cap').tool.description).toMatch(/Roark credit/);
   });
 
+  it('tell an agent that COMPLETED after a re-run is not the answer in the result, and who pays when it is not kept', () => {
+    const answer = toolByName('answer_model_migration_question').tool.description;
+    expect(answer).toMatch(/COMPLETED alone does not mean the answer is in the result/);
+    expect(answer).toMatch(/result\.resultVersion/);
+    expect(answer).toMatch(/rerun\.notKeptReason/);
+    for (const reason of [
+      'STOPPED_BY_MEMBER',
+      'STOPPED_AT_SPEND_CAP',
+      'STOPPED_AT_TIME_LIMIT',
+      'FEWER_REQUESTS',
+      'NOT_PLAYED_AGAIN',
+      'FAILED',
+    ]) {
+      expect(answer).toContain(reason);
+    }
+    expect(answer).toMatch(/are charged for what they used/);
+    expect(answer).toMatch(/goes back to the organization's credit/);
+    expect(toolByName('get_model_migration').tool.description).toMatch(/whether or not its result was kept/);
+  });
+
   it('tell an agent that the file can be uploaded in the app instead', () => {
     expect(toolByName('create_replay_set').tool.description).toMatch(/uploaded in the Roark app/);
   });
@@ -528,9 +560,9 @@ describe('model migration tools: off unless the server is started with them', ()
     ).toEqual([...ORIGINAL].sort());
   });
 
-  it('lists the thirteen when the option is true, on the directory surface only', () => {
+  it('lists the fifteen when the option is true, on the directory surface only', () => {
     const on = names({ toolSurface: 'directory', codeExecutionMode: 'local', modelMigrationTools: true });
-    expect(on).toHaveLength(ORIGINAL.length + 13);
+    expect(on).toHaveLength(ORIGINAL.length + 15);
     expect(on).toEqual(expect.arrayContaining(tools.map(({ tool }) => tool.name)));
     expect(names({ toolSurface: 'code', codeExecutionMode: 'local', modelMigrationTools: true })).toEqual([
       'execute',
