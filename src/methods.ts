@@ -881,10 +881,22 @@ export const sdkMethods: SdkMethod[] = [
     httpPath: '/v1/model-migration',
   },
   {
+    clientCallName: 'client.modelMigration.answerQuestion',
+    fullyQualifiedName: 'modelMigration.answerQuestion',
+    httpMethod: 'post',
+    httpPath: '/v1/model-migration/{migrationId}/question/{questionId}/answer',
+  },
+  {
     clientCallName: 'client.modelMigration.cancel',
     fullyQualifiedName: 'modelMigration.cancel',
     httpMethod: 'post',
     httpPath: '/v1/model-migration/{migrationId}/cancel',
+  },
+  {
+    clientCallName: 'client.modelMigration.clearAnswer',
+    fullyQualifiedName: 'modelMigration.clearAnswer',
+    httpMethod: 'delete',
+    httpPath: '/v1/model-migration/{migrationId}/question/{questionId}/answer',
   },
   {
     clientCallName: 'client.modelMigration.continueRun',
