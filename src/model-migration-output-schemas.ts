@@ -148,7 +148,7 @@ const migrationDetail = object('A model migration with its run and its result.',
     "The answers given to the result's open questions. null while there is no result.",
     {
       questions: array(
-        'One per open question: the current answer (null while open), with its state and any re-run, and its history.',
+        'One per open question: the current answer (null while open), with its state and any re-run, and its history. answer.rerun.notKeptReason is set when a re-run it started ended without a result to keep: the earlier result stands.',
         object('One question.'),
       ),
       effectiveVerdict: object(

@@ -475,6 +475,26 @@ describe('model migration tool descriptions', () => {
     expect(toolByName('set_model_migration_spend_cap').tool.description).toMatch(/Roark credit/);
   });
 
+  it('tell an agent that COMPLETED after a re-run is not the answer in the result, and who pays when it is not kept', () => {
+    const answer = toolByName('answer_model_migration_question').tool.description;
+    expect(answer).toMatch(/COMPLETED alone does not mean the answer is in the result/);
+    expect(answer).toMatch(/result\.resultVersion/);
+    expect(answer).toMatch(/rerun\.notKeptReason/);
+    for (const reason of [
+      'STOPPED_BY_MEMBER',
+      'STOPPED_AT_SPEND_CAP',
+      'STOPPED_AT_TIME_LIMIT',
+      'FEWER_REQUESTS',
+      'NOT_PLAYED_AGAIN',
+      'FAILED',
+    ]) {
+      expect(answer).toContain(reason);
+    }
+    expect(answer).toMatch(/are charged for what they used/);
+    expect(answer).toMatch(/goes back to the organization's credit/);
+    expect(toolByName('get_model_migration').tool.description).toMatch(/whether or not its result was kept/);
+  });
+
   it('tell an agent that the file can be uploaded in the app instead', () => {
     expect(toolByName('create_replay_set').tool.description).toMatch(/uploaded in the Roark app/);
   });
