@@ -1,5 +1,13 @@
 # Changelog
 
+## [4.44.10](https://github.com/roarkhq/mcp-roark-analytics/compare/v4.44.9...v4.44.10) (2026-12-18)
+
+
+### Features
+
+* **mcp:** answer a model migration result's open questions: `answer_model_migration_question` saves the customer's answer and, with the cost they confirmed, starts the re-run it needs; `clear_model_migration_answer` takes an answer back; `get_model_migration` describes the decisions, `result.resultVersion` and `run.answerRerunAnswers` ([#465](https://github.com/roarkhq/mcp-roark-analytics/issues/465))
+* **mcp:** start a model migration with everything the page asks for: up to 13 settings, `helperReasoningEffort` per setting, `namedModels` on estimate and start, `simulationAnswers` on start, and an `askTheCustomer` list on the estimate. A write that names no project on an unpinned connection goes ahead only when the credential reaches exactly one project ([#487](https://github.com/roarkhq/mcp-roark-analytics/issues/487))
+
 ## [4.44.9](https://github.com/roarkhq/mcp-roark-analytics/compare/v4.44.8...v4.44.9) (2026-12-17)
 
 
