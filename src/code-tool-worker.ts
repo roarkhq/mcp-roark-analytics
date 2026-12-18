@@ -304,6 +304,7 @@ const fuse = new Fuse(
     'client.agentPrompt.listVersions',
     'client.agentPrompt.update',
     'client.agentTimeline.get',
+    'client.agentAutoimproveSuite.get',
     'client.agentVersion.getByID',
     'client.agentVersion.list',
     'client.agentVersion.rollback',
