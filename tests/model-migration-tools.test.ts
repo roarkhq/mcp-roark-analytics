@@ -170,10 +170,10 @@ describe('model migration tools: the request each one sends', () => {
   });
 
   it("sends a call that names no project without one when the connection is not pinned, so the API takes the credential's default", async () => {
-    const { client, seen } = stubClient(200, createdReplaySet);
-    const result = await toolByName('create_replay_set').handler({
+    const { client, seen } = stubClient(200, modelMigrationResponses['list_replay_sets']);
+    const result = await toolByName('list_replay_sets').handler({
       reqContext: { client, project: undefined },
-      args: modelMigrationInputs['create_replay_set']!,
+      args: {},
     });
 
     expect(result.isError).toBeUndefined();
@@ -776,17 +776,21 @@ describe('model migration tools: what the customer is asked before a start', () 
     const content = result.structuredContent as { askTheCustomer: string[]; data: unknown };
     expect(content.data).toEqual(body.data);
     expect(content.askTheCustomer).toHaveLength(3);
-    const [simulation, suggested, unnamed] = content.askTheCustomer;
+    const [simulation, unnamed, suggested] = content.askTheCustomer;
     expect(simulation).toContain(question.question);
-    expect(simulation).toContain(`simulationAnswers as { questionId: '${question.id}', answer: 'YES' }`);
-    expect(simulation).toMatch(/plays no simulated conversations/);
-    expect(suggested).toContain("'quillmere-small'");
-    expect(suggested).toMatch(/Roark's guess is that it is gpt-4\.1-mini/);
-    expect(suggested).toMatch(/namedModels/);
-    expect(suggested).toMatch(/start_model_migration/);
+    expect(simulation).toContain(`simulationAnswers as { questionId: '${question.id}', answer }`);
+    expect(simulation).toContain("with answer 'YES' or 'NO'");
+    expect(simulation).toMatch(/YES: the run simulates .* NO: it does not take the guess/);
+    expect(simulation).toMatch(/Do not answer it from the recordings/);
+    expect(simulation).toMatch(/If you cannot ask the customer, send no answer/);
+    expect(simulation).not.toContain("answer: 'YES'");
     expect(unnamed).toContain("'quillmere-large'");
     expect(unnamed).toMatch(/run as currentModel/);
-    expect(unnamed).toMatch(/namedModels/);
+    expect(unnamed).not.toMatch(/guess/);
+    expect(suggested).toContain("'quillmere-small'");
+    expect(suggested).toMatch(/Roark's guess is that it is gpt-4\.1-mini/);
+    expect(suggested).toMatch(/Send it only once they say, in namedModels/);
+    expect(suggested).toMatch(/start_model_migration/);
 
     const validator = new AjvJsonSchemaValidator();
     const check = validator.getValidator(
@@ -795,6 +799,32 @@ describe('model migration tools: what the customer is asked before a start', () 
       >[0],
     )(result.structuredContent);
     expect([check.valid, check.errorMessage]).toEqual([true, undefined]);
+  });
+
+  it('estimate_model_migration asks nothing more about names namedModels has named, though their guesses stay', async () => {
+    const confirmed = {
+      data: {
+        ...estimate.data,
+        unnamedRecordedNames: [],
+        suggestedNamedModels: [
+          { recordedName: 'quillmere-large', model: 'gpt-4.1' },
+          { recordedName: 'quillmere-small', model: 'gpt-4.1-mini' },
+        ],
+      },
+    };
+    const { result } = await run(
+      'estimate_model_migration',
+      {
+        ...choices,
+        namedModels: [
+          { recordedName: 'quillmere-large', model: 'gpt-4.1' },
+          { recordedName: 'quillmere-small', model: 'gpt-4.1-mini' },
+        ],
+      },
+      { body: confirmed },
+    );
+
+    expect((result.structuredContent as { askTheCustomer: string[] }).askTheCustomer).toEqual([]);
   });
 
   it('estimate_model_migration has nothing to ask when the estimate asks nothing', async () => {
@@ -843,5 +873,113 @@ describe('model migration tools: the choices their input schemas take', () => {
       data: { maxSettingCount: number };
     };
     expect(propertiesOf('start_model_migration')['candidates']!.maxItems).toBe(data.maxSettingCount);
+  });
+});
+
+describe('a write that names no project on an unpinned connection', () => {
+  const projectsBody = (count: number) => ({
+    data: {
+      projects: Array.from({ length: count }, (_, index) => ({
+        id: `project-${index}`,
+        name: `Project ${index}`,
+      })),
+    },
+  });
+
+  /** A client whose GET /v1/projects lists `count` projects and whose other calls answer `body`. */
+  const listingClient = (count: number, body: unknown) => {
+    const seen: string[] = [];
+    const client = new Roark({
+      bearerToken: 'test-token',
+      maxRetries: 0,
+      fetch: async (url, init) => {
+        const { pathname } = new URL(String(url));
+        seen.push(`${String(init?.method)} ${pathname}`);
+        const answer = pathname === '/v1/projects' ? projectsBody(count) : body;
+        return new Response(JSON.stringify(answer), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      },
+    });
+    return { client, seen };
+  };
+
+  it('is refused, and nothing is written, while the credential reaches more than one project', async () => {
+    const { client, seen } = listingClient(2, createdReplaySet);
+    const result = await toolByName('create_replay_set').handler({
+      reqContext: { client, project: undefined },
+      args: modelMigrationInputs['create_replay_set']!,
+    });
+
+    expect(result.isError).toBe(true);
+    expect(text(result)).toMatch(/reaches 2 projects, so a write must name one/);
+    expect(text(result)).toMatch(/pass it as project/);
+    expect(seen).toEqual(['GET /v1/projects']);
+  });
+
+  it("goes to the credential's default project when it reaches only that one", async () => {
+    const { client, seen } = listingClient(1, createdReplaySet);
+    const result = await toolByName('create_replay_set').handler({
+      reqContext: { client, project: undefined },
+      args: modelMigrationInputs['create_replay_set']!,
+    });
+
+    expect(result.isError).toBeUndefined();
+    expect(seen).toEqual(['GET /v1/projects', 'POST /v1/model-migration/replay-set']);
+  });
+
+  it('lists nothing for a write that names its project, a pinned connection, or a read', async () => {
+    const named = listingClient(2, createdReplaySet);
+    await toolByName('create_replay_set').handler({
+      reqContext: { client: named.client, project: undefined },
+      args: { ...modelMigrationInputs['create_replay_set'], project: PROJECT_ID },
+    });
+    const pinned = listingClient(2, createdReplaySet);
+    await toolByName('create_replay_set').handler({
+      reqContext: { client: pinned.client, project: PROJECT_ID },
+      args: modelMigrationInputs['create_replay_set']!,
+    });
+    const read = listingClient(2, { data: [] });
+    await toolByName('list_replay_sets').handler({
+      reqContext: { client: read.client, project: undefined },
+      args: {},
+    });
+
+    expect(named.seen).toEqual(['POST /v1/model-migration/replay-set']);
+    expect(pinned.seen).toEqual(['POST /v1/model-migration/replay-set']);
+    expect(read.seen).toEqual(['GET /v1/model-migration/replay-set']);
+  });
+
+  it('applies to every write tool that takes a project, across the directory', async () => {
+    const writes = selectTools({
+      toolSurface: 'directory',
+      codeExecutionMode: 'local',
+      modelMigrationTools: true,
+    }).filter(
+      ({ tool }) =>
+        tool.annotations?.readOnlyHint === false && 'project' in (tool.inputSchema.properties ?? {}),
+    );
+    expect(writes.map(({ tool }) => tool.name)).toContain('start_model_migration');
+    expect(writes.length).toBeGreaterThan(5);
+
+    for (const { tool, handler } of writes) {
+      const { client, seen } = listingClient(3, {});
+      const result = await handler({ reqContext: { client, project: undefined }, args: {} });
+      expect([tool.name, result.isError, seen]).toEqual([tool.name, true, ['GET /v1/projects']]);
+    }
+  });
+
+  it('tells the client to name the project when the person has more than one', () => {
+    const description = (
+      toolByName('start_model_migration').tool.inputSchema.properties as Record<
+        string,
+        { description: string }
+      >
+    )['project']!.description;
+    expect(description).toMatch(/When the person has more than one project, name the one they mean/);
+    expect(DIRECTORY_SERVER_INSTRUCTIONS).toMatch(
+      /a write is refused while the credential reaches more than one project/,
+    );
   });
 });

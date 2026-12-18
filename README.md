@@ -215,10 +215,11 @@ user credential used on `/mcp/<projectId>` acts on that project only.
 
 #### Choosing a project on the unpinned connector
 
-The unpinned connector deliberately sets no project, because there is no single right answer: the
-credential reaches several. On the directory tool set, pass `project` to the tool; left out, the
-call names no project and customer-api acts on the credential's default project. `list_projects`
-returns the ids. On the code tool, name one per call:
+The unpinned connector sets no project of its own: each call names one, or customer-api acts on
+the credential's default project (the one chosen at consent, or the one a personal API key was
+made in). On the directory tool set, pass `project` to the tool. A write that names none is refused
+while the credential reaches more than one project, so it never lands in the default by accident.
+`list_projects` returns the ids. On the code tool, name one per call:
 
 ```js
 async function run(client) {

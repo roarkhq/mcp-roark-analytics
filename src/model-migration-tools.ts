@@ -339,31 +339,33 @@ const isText = (value: unknown): value is string => typeof value === 'string' &&
 /**
  * What only the customer can say before a start, one question each, in words an agent can put to
  * them: the guesses a run simulates on only once confirmed, and the recorded names Roark does not
- * know, with its own guess where it has one.
+ * know that namedModels does not name yet, with Roark's own guess where it has one.
  */
 export const customerQuestionsOf = (estimate: Record<string, unknown>): string[] => {
-  const suggested = recordsOf(estimate['suggestedNamedModels']).filter(
-    (entry) => isText(entry['recordedName']) && isText(entry['model']),
+  const guessOf = new Map(
+    recordsOf(estimate['suggestedNamedModels'])
+      .filter((entry) => isText(entry['recordedName']) && isText(entry['model']))
+      .map((entry) => [entry['recordedName'] as string, entry['model'] as string]),
   );
-  const guessed = new Set(suggested.map((entry) => entry['recordedName']));
-  const unnamed = (Array.isArray(estimate['unnamedRecordedNames']) ? estimate['unnamedRecordedNames'] : [])
-    .filter(isText)
-    .filter((name) => !guessed.has(name));
+  const unnamed = (
+    Array.isArray(estimate['unnamedRecordedNames']) ?
+      estimate['unnamedRecordedNames']
+    : []).filter(isText);
   return [
     ...recordsOf(estimate['simulationQuestions'])
       .filter((question) => isText(question['id']) && isText(question['question']))
       .map(
         (question) =>
-          `${question['question']} Ask the customer, and send their answer on start_model_migration in simulationAnswers as { questionId: '${question['id']}', answer: 'YES' } or answer 'NO'. YES lets the run simulate on this guess. NO, or no answer, and a run that needs it plays no simulated conversations: its verdicts rest on the recorded requests alone.`,
+          `${question['question']} Ask the customer. Do not answer it from the recordings, which are what the guess came from, and do not answer it for them. Send what they say on start_model_migration in simulationAnswers as { questionId: '${question['id']}', answer }, with answer 'YES' or 'NO'. YES: the run simulates conversations on this guess. NO: it does not take the guess, and a run that needs it compares the recorded requests only. If you cannot ask the customer, send no answer, which works as NO.`,
       ),
-    ...suggested.map(
-      (entry) =>
-        `The recordings name a model '${entry['recordedName']}' that Roark does not know. Roark's guess is that it is ${entry['model']}. Ask the customer which model it is, and send it in namedModels as { recordedName: '${entry['recordedName']}', model } on estimate_model_migration again, to see the cost, and then on start_model_migration. Not sent, its requests run as currentModel.`,
-    ),
-    ...unnamed.map(
-      (name) =>
-        `The recordings name a model '${name}' that Roark does not know, so its requests run as currentModel. Ask the customer which model it is. If it is another one, send it in namedModels as { recordedName: '${name}', model } on estimate_model_migration again, to see the cost, and then on start_model_migration.`,
-    ),
+    ...unnamed.map((name) => {
+      const guess = guessOf.get(name);
+      return (
+        `The recordings name a model '${name}' that Roark does not know, so its requests run as currentModel.` +
+        (guess ? ` Roark's guess is that it is ${guess}.` : '') +
+        ` Ask the customer which model it is. Send it only once they say, in namedModels as { recordedName: '${name}', model }, on estimate_model_migration again to see the cost and then on start_model_migration.`
+      );
+    }),
   ];
 };
 
@@ -478,7 +480,7 @@ const choicesProperties = {
     type: 'array' as const,
     maxItems: MAX_NAMED_MODELS,
     description:
-      "The model each recorded name Roark does not know stands for, such as a deployment name: each name once. The estimate's askTheCustomer asks about each such name, with Roark's guess where it has one; send what the customer confirms. A name left out runs as currentModel.",
+      "The model each recorded name Roark does not know stands for, such as a deployment name: each name once. The estimate's askTheCustomer asks about each such name, with Roark's guess where it has one; send a name only once the customer says which model it is, never Roark's guess unasked. A name left out runs as currentModel.",
     items: {
       type: 'object' as const,
       properties: {
@@ -716,7 +718,7 @@ export function modelMigrationTools(): McpTool[] {
           simulationAnswers: {
             type: 'array',
             description:
-              "The customer's answers to the estimate's simulationQuestions, which its askTheCustomer puts in words: each question at most once. YES lets the run simulate on the guess. A question not answered, or answered NO, leaves the guess untaken: a run that needs it plays no simulated conversations, and its verdicts rest on the recorded requests alone. Answer only what the customer said; an answer to a question the estimate does not ask is refused.",
+              "The customer's answers to the estimate's simulationQuestions, which its askTheCustomer puts in words: each question at most once. YES: the run simulates conversations on the guess. NO, or no answer: it does not take the guess, and a run that needs it compares the recorded requests only. Send only what the customer said, never an answer drawn from the recordings or given for them; an answer to a question the estimate does not ask is refused.",
             items: {
               type: 'object',
               properties: {

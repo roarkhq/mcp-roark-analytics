@@ -56,7 +56,7 @@ export const DIRECTORY_SERVER_INSTRUCTIONS =
   'This server reads agents, calls, transcripts, simulation results, and metrics, ' +
   'and it can create agents, phone endpoints, personas, and customer flows, and start simulations, in the signed-in account. ' +
   'Each tool does one of those things. ' +
-  'Tools that act inside a project take a project id. Left out, they act on the project the connection is pinned to, else on the default project of the credential. ' +
+  'Tools that act inside a project take a project id. When the person has more than one project, name the one they mean. Left out, a tool acts on the project the connection is pinned to, else on the default project of the credential, and a write is refused while the credential reaches more than one project. ' +
   'list_projects returns the projects this credential can use.';
 
 /** Added to the instructions only when the server lists the model migration tools. */
@@ -184,7 +184,7 @@ export const writeAnnotations = (title: string, { openWorld = false }: { openWor
 export const projectProperty = {
   type: 'string' as const,
   description:
-    "Roark project id. Left out: the project this connection is pinned to, else the credential's default project; a credential with neither is refused and needs one named. list_projects returns the ids this credential can use.",
+    "Roark project id. When the person has more than one project, name the one they mean. Left out: the project this connection is pinned to, else the credential's default project; a write with neither is refused while the credential reaches more than one project, and any call is refused when it has no default. list_projects returns the ids this credential can use.",
 };
 
 /** `after` and `limit`, with the page size the endpoint uses when `limit` is omitted. */
@@ -479,8 +479,28 @@ const callApi = async (fn: () => Promise<unknown>): Promise<ToolCallResult> => {
   }
 };
 
+/**
+ * Refuses a write that names no project on an unpinned connection when the credential reaches more
+ * than one: left out, the API would act on the credential's default project, which may not be the
+ * one the person means. A list that cannot be read leaves the choice to the API.
+ */
+const refuseUnnamedProjectWrite = async (reqContext: McpRequestContext, args: Record<string, unknown>) => {
+  if (args['project'] !== undefined || reqContext.project) return;
+  const listed: unknown = await reqContext.client.project.list();
+  const data = isRecord(listed) ? listed['data'] : undefined;
+  const projects = isRecord(data) ? data['projects'] : undefined;
+  if (Array.isArray(projects) && projects.length > 1) {
+    throw new ToolInputError(
+      `This credential reaches ${projects.length} projects, so a write must name one. Ask the person which project they mean if it is not clear, and pass it as project. list_projects returns them.`,
+    );
+  }
+};
+
 const handler =
-  (fn: (reqContext: McpRequestContext, args: Record<string, unknown>) => Promise<unknown>) =>
+  (
+    fn: (reqContext: McpRequestContext, args: Record<string, unknown>) => Promise<unknown>,
+    { projectWrite }: { projectWrite: boolean },
+  ) =>
   async ({
     reqContext,
     args,
@@ -491,6 +511,7 @@ const handler =
     callApi(async () => {
       const given = args ?? {};
       try {
+        if (projectWrite) await refuseUnnamedProjectWrite(reqContext, given);
         return await fn(reqContext, given);
       } catch (error) {
         throw withProjectHint(error, reqContext, given);
@@ -516,7 +537,9 @@ export const defineTool = (
     outputSchema,
     annotations,
   },
-  handler: handler(fn),
+  handler: handler(fn, {
+    projectWrite: annotations?.readOnlyHint === false && 'project' in (inputSchema.properties ?? {}),
+  }),
 });
 
 const endpointSchema = {
