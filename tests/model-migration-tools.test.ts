@@ -108,6 +108,18 @@ describe('model migration tools: the request each one sends', () => {
       { spendCapUsdMicros: 60_000_000 },
     ],
     ['finish_model_migration', 'POST', `/v1/model-migration/${MIGRATION_ID}/finish`, undefined],
+    [
+      'answer_model_migration_question',
+      'POST',
+      `/v1/model-migration/${MIGRATION_ID}/question/handover-to-self/answer`,
+      { answerId: 'refused', resultVersion: 'rev-3', confirmedRerunUsdMicros: 840_000 },
+    ],
+    [
+      'clear_model_migration_answer',
+      'DELETE',
+      `/v1/model-migration/${MIGRATION_ID}/question/handover-to-self/answer`,
+      undefined,
+    ],
   ])('%s sends %s %s', async (name, method, path, body) => {
     const { result, seen } = await run(name, modelMigrationInputs[name] ?? {});
 
@@ -528,9 +540,9 @@ describe('model migration tools: off unless the server is started with them', ()
     ).toEqual([...ORIGINAL].sort());
   });
 
-  it('lists the thirteen when the option is true, on the directory surface only', () => {
+  it('lists the fifteen when the option is true, on the directory surface only', () => {
     const on = names({ toolSurface: 'directory', codeExecutionMode: 'local', modelMigrationTools: true });
-    expect(on).toHaveLength(ORIGINAL.length + 13);
+    expect(on).toHaveLength(ORIGINAL.length + 15);
     expect(on).toEqual(expect.arrayContaining(tools.map(({ tool }) => tool.name)));
     expect(names({ toolSurface: 'code', codeExecutionMode: 'local', modelMigrationTools: true })).toEqual([
       'execute',

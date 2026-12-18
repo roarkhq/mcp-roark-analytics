@@ -254,7 +254,11 @@ const withUploadSteps = (response: unknown, filePath: string): unknown => {
 
 // ── Metadata ────────────────────────────────────────────────────────────────────────────────────
 
-const meta = (operation: Operation, httpMethod: 'get' | 'post' | 'put', path: string): Metadata => ({
+const meta = (
+  operation: Operation,
+  httpMethod: 'get' | 'post' | 'put' | 'delete',
+  path: string,
+): Metadata => ({
   resource: 'modelMigration',
   operation,
   tags: [],
@@ -465,7 +469,7 @@ export function modelMigrationTools(): McpTool[] {
     tool(
       'get_model_migration',
       'Get model migration',
-      'Returns one model migration in a Roark project. While status is PENDING or RUNNING, run says where it is: its stage, calls started and ended per stage and per model, and what it has spent against spendCapUsdMicros; ask again every minute or so until it ends. Once COMPLETED, result has the verdict, each part of the pipeline with its figures, and the open questions only the customer can answer, in the Roark app. A run that stopped at its cap or time limit, was stopped, or failed can be continued when run.canContinue is true, or finished with what it has when run.canFinish is true. An imported result has run null.' +
+      'Returns one model migration in a Roark project. While status is PENDING or RUNNING, run says where it is: its stage, calls started and ended per stage and per model, and what it has spent against spendCapUsdMicros; ask again every minute or so until it ends. Once COMPLETED, result has the verdict, each part of the pipeline with its figures, and the open questions only the customer can answer, with answer_model_migration_question or in the Roark app; decisions has the answers given and the verdict they make, and run.answerRerunAnswers the answers whose re-run a confirmed cost starts now. A run that stopped at its cap or time limit, was stopped, or failed can be continued when run.canContinue is true, or finished with what it has when run.canFinish is true. An imported result has run null.' +
         FLAGS_NOTE,
       objectSchema({ project: projectProperty, migrationId: migrationIdProperty }, ['migrationId']),
       schemas.migration,
@@ -645,6 +649,93 @@ export function modelMigrationTools(): McpTool[] {
         const id = requireUuid(args, 'migrationId');
         const body = { spendCapUsdMicros: requireSpendCap(args) };
         return client(reqContext, args).post(`${BASE}/${id}/continue`, { body });
+      },
+    ),
+    tool(
+      'answer_model_migration_question',
+      'Answer model migration question',
+      "Saves the customer's answer to one of result.openQuestions as the current one; the one before it stays in decisions.questions[].history. Ask the customer: the question is theirs to decide, never answer it for them. Send one of the question's answers[].id as answerId, or leave answerId out and say what instead in note. Send result.resultVersion from get_model_migration. An answer the result has measured changes decisions.effectiveVerdict at once. One that needs new runs waits on a re-run, which Roark runs by hand at no cost to the customer, unless the answer is in run.answerRerunAnswers and the customer confirms its cost: then send its rerun.highUsdMicros as confirmedRerunUsdMicros and the re-run starts now, holding that much of the organization's Roark credit and charged like a run. Show the customer rerun.lowUsdMicros to rerun.highUsdMicros and rerun.estimate.minutes first, and send confirmedRerunUsdMicros only once they confirm. Read the migration until its status is COMPLETED again." +
+        ' Amounts are in millionths of a dollar: 1000000 is $1.' +
+        PERSON_NOTE +
+        FLAGS_NOTE,
+      objectSchema(
+        {
+          project: projectProperty,
+          migrationId: migrationIdProperty,
+          questionId: { type: 'string', description: "The question's id in result.openQuestions." },
+          answerId: {
+            type: 'string',
+            description:
+              "One of the question's answers[].id. Leave it out for none of them, and say what instead in note.",
+          },
+          note: {
+            type: 'string',
+            description:
+              'Up to 2000 characters, read by a person at Roark and never run. Needed when answerId is left out.',
+          },
+          resultVersion: {
+            type: 'string',
+            description:
+              'result.resultVersion from get_model_migration. Refused once the result has been replaced: read it again and ask again.',
+          },
+          confirmedRerunUsdMicros: {
+            type: 'integer',
+            minimum: 1,
+            maximum: MAX_SPEND_CAP_USD_MICROS,
+            description:
+              "Only once the customer confirms the cost, for an answer in run.answerRerunAnswers: that answer's rerun.highUsdMicros. Starts the re-run now. Leave it out to save the answer for Roark to re-run by hand.",
+          },
+        },
+        ['migrationId', 'questionId', 'resultVersion'],
+      ),
+      schemas.migration,
+      // With a confirmed cost it starts paid calls at the model providers, as continue does.
+      writeAnnotations('Answer model migration question', { openWorld: true }),
+      meta('write', 'post', '/{migrationId}/question/{questionId}/answer'),
+      async (reqContext, args) => {
+        const id = requireUuid(args, 'migrationId');
+        const questionId = encodeURIComponent(requireString(args, 'questionId'));
+        const answerId = optionalString(args, 'answerId');
+        const note = optionalString(args, 'note');
+        if (answerId === undefined && note === undefined) {
+          throw new ToolInputError(
+            "answerId or note is required: one of the question's answers[].id, or what the customer would do instead.",
+          );
+        }
+        const confirmed =
+          args['confirmedRerunUsdMicros'] === undefined ?
+            undefined
+          : requireWholeNumber(args, 'confirmedRerunUsdMicros', { min: 1, max: MAX_SPEND_CAP_USD_MICROS });
+        const body = omitUndefined({
+          answerId,
+          note,
+          resultVersion: requireString(args, 'resultVersion'),
+          confirmedRerunUsdMicros: confirmed,
+        });
+        return client(reqContext, args).post(`${BASE}/${id}/question/${questionId}/answer`, { body });
+      },
+    ),
+    tool(
+      'clear_model_migration_answer',
+      'Clear model migration answer',
+      'Takes back the current answer to one of result.openQuestions, so the question is open again. The answer stays in decisions.questions[].history. Changes nothing when the question has no current answer. A re-run already started with the answer carries on.' +
+        PERSON_NOTE +
+        FLAGS_NOTE,
+      objectSchema(
+        {
+          project: projectProperty,
+          migrationId: migrationIdProperty,
+          questionId: { type: 'string', description: "The question's id in result.openQuestions." },
+        },
+        ['migrationId', 'questionId'],
+      ),
+      schemas.migration,
+      writeAnnotations('Clear model migration answer'),
+      meta('write', 'delete', '/{migrationId}/question/{questionId}/answer'),
+      async (reqContext, args) => {
+        const id = requireUuid(args, 'migrationId');
+        const questionId = encodeURIComponent(requireString(args, 'questionId'));
+        return client(reqContext, args).delete(`${BASE}/${id}/question/${questionId}/answer`);
       },
     ),
     tool(

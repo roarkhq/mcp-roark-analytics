@@ -123,6 +123,13 @@ const migrationDetail = object('A model migration with its run and its result.',
         'Settings that send no more requests of a prompt, and why. Their other prompts carry on.',
         object('One stop.'),
       ),
+      answerRerunAnswers: array(
+        'The answers whose re-run a confirmed cost starts now, with answer_model_migration_question and confirmedRerunUsdMicros.',
+        object('One answer to one open question.', {
+          questionId: string('The question.'),
+          answerId: string('The answer.'),
+        }),
+      ),
     },
   ),
   result: nullableObject('The result. null while there is none.', {
@@ -131,11 +138,25 @@ const migrationDetail = object('A model migration with its run and its result.',
     candidates: array('Each setting compared, with its outcome.', object('One setting.')),
     parts: array('Each part of the pipeline with its verdict and per-check figures.', object('One part.')),
     comparison: nullableObject('The model in use against itself and each setting, in total and per prompt.'),
+    resultVersion: string('Names this result. answer_model_migration_question takes it as resultVersion.'),
     openQuestions: array(
-      'What only the customer can decide, each with its possible answers. Answered on the result page in the Roark app.',
+      'What only the customer can decide, each with its possible answers. Answered with answer_model_migration_question, or on the result page in the Roark app. An answer that needs new runs has rerun: its estimate, and lowUsdMicros to highUsdMicros it may cost.',
       object('One question.'),
     ),
   }),
+  decisions: nullableObject(
+    "The answers given to the result's open questions. null while there is no result.",
+    {
+      questions: array(
+        'One per open question: the current answer (null while open), with its state and any re-run, and its history.',
+        object('One question.'),
+      ),
+      effectiveVerdict: object(
+        'The verdict for the answers given so far. basis RESULT: the result itself. ANSWERS: the outcome they match. WAITING_ON_RERUN: an answer waits on a re-run.',
+      ),
+      progress: object('How many are answered, of how many, and how many wait on a re-run.'),
+    },
+  ),
 });
 
 const money = {
