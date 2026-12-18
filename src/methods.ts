@@ -1187,6 +1187,12 @@ export const sdkMethods: SdkMethod[] = [
     httpPath: '/v1/agent/{agentId}/timeline',
   },
   {
+    clientCallName: 'client.agentAutoimproveSuite.get',
+    fullyQualifiedName: 'agentAutoimproveSuite.get',
+    httpMethod: 'get',
+    httpPath: '/v1/agent/{agentId}/autoimprove-suite',
+  },
+  {
     clientCallName: 'client.agentVersion.list',
     fullyQualifiedName: 'agentVersion.list',
     httpMethod: 'get',
