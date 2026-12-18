@@ -246,13 +246,13 @@ describe('directory tool handlers', () => {
     expect(calls.map((entry) => entry.method)).toEqual(['project.list']);
   });
 
-  it('asks for a project when the connection is not pinned', async () => {
+  it("sends a call that names no project unscoped when the connection is not pinned, for the credential's default project", async () => {
     const { result, calls } = await call(toolByName(tools, 'list_agents'), {});
 
-    expect(result.isError).toBe(true);
-    expect(result.content[0]).toMatchObject({ type: 'text' });
-    expect((result.content[0] as { text: string }).text).toMatch(/project id/);
-    expect(calls).toEqual([]);
+    expect(result.isError).toBeUndefined();
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({ method: 'agent.list' });
+    expect(calls[0]!.project).toBeUndefined();
   });
 
   it('uses the pinned project without calling withOptions', async () => {
