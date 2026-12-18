@@ -480,20 +480,29 @@ const callApi = async (fn: () => Promise<unknown>): Promise<ToolCallResult> => {
 };
 
 /**
- * Refuses a write that names no project on an unpinned connection when the credential reaches more
- * than one: left out, the API would act on the credential's default project, which may not be the
- * one the person means. A list that cannot be read leaves the choice to the API.
+ * Lets a write that names no project on an unpinned connection go ahead only when the credential's
+ * project list was read and holds exactly one project: left out, the API acts on the credential's
+ * default project, which may not be the one the person means. Anything else refuses it with
+ * nothing written: several projects, none, a list that cannot be read, or one that fails.
  */
 const refuseUnnamedProjectWrite = async (reqContext: McpRequestContext, args: Record<string, unknown>) => {
   if (args['project'] !== undefined || reqContext.project) return;
-  const listed: unknown = await reqContext.client.project.list();
-  const data = isRecord(listed) ? listed['data'] : undefined;
-  const projects = isRecord(data) ? data['projects'] : undefined;
-  if (Array.isArray(projects) && projects.length > 1) {
+  let projects: unknown;
+  try {
+    const listed: unknown = await reqContext.client.project.list();
+    const data = isRecord(listed) ? listed['data'] : undefined;
+    projects = isRecord(data) ? data['projects'] : undefined;
+  } catch (error) {
     throw new ToolInputError(
-      `This credential reaches ${projects.length} projects, so a write must name one. Ask the person which project they mean if it is not clear, and pass it as project. list_projects returns them.`,
+      `This write names no project, and the projects this credential reaches could not be read (${error instanceof Error ? error.message : String(error)}), so nothing was written. Pass project. list_projects returns them.`,
     );
   }
+  if (Array.isArray(projects) && projects.length === 1) return;
+  throw new ToolInputError(
+    Array.isArray(projects) && projects.length > 1 ?
+      `This credential reaches ${projects.length} projects, so a write must name one. Ask the person which project they mean if it is not clear, and pass it as project. list_projects returns them.`
+    : 'This write names no project, and the projects this credential reaches could not be read as a list of exactly one, so nothing was written. Pass project. list_projects returns them.',
+  );
 };
 
 const handler =

@@ -905,6 +905,54 @@ describe('a write that names no project on an unpinned connection', () => {
     return { client, seen };
   };
 
+  /** A client whose GET /v1/projects answers with `list`, and whose other calls answer 200. */
+  const clientListing = (list: (signal?: AbortSignal | null) => Promise<Response>) => {
+    const seen: string[] = [];
+    const client = new Roark({
+      bearerToken: 'test-token',
+      maxRetries: 0,
+      timeout: 200,
+      fetch: async (url, init) => {
+        const { pathname } = new URL(String(url));
+        seen.push(`${String(init?.method)} ${pathname}`);
+        if (pathname === '/v1/projects') return list(init?.signal);
+        return new Response(JSON.stringify(createdReplaySet), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      },
+    });
+    return { client, seen };
+  };
+
+  const json = (status: number, body: unknown) => async () =>
+    new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+  const never = (signal?: AbortSignal | null) =>
+    new Promise<Response>((_, reject) => {
+      signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+    });
+
+  it.each([
+    [
+      'the list fails with a 500',
+      json(500, { type: 'internal', code: 'internal', message: 'Something broke.' }),
+    ],
+    ['the list times out', never],
+    ['the list answers in a shape the guard cannot read', json(200, { data: [{ id: 'a' }, { id: 'b' }] })],
+    ['the list holds no project', json(200, { data: { projects: [] } })],
+  ])('is refused, and nothing is written, when %s', async (_, list) => {
+    const { client, seen } = clientListing(list);
+    const result = await toolByName('create_replay_set').handler({
+      reqContext: { client, project: undefined },
+      args: modelMigrationInputs['create_replay_set']!,
+    });
+
+    expect(result.isError).toBe(true);
+    expect(text(result)).toMatch(/nothing was written\. Pass project/);
+    expect(seen).toEqual(['GET /v1/projects']);
+  });
+
   it('is refused, and nothing is written, while the credential reaches more than one project', async () => {
     const { client, seen } = listingClient(2, createdReplaySet);
     const result = await toolByName('create_replay_set').handler({
