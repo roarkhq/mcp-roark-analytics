@@ -56,7 +56,7 @@ export const DIRECTORY_SERVER_INSTRUCTIONS =
   'This server reads agents, calls, transcripts, simulation results, and metrics, ' +
   'and it can create agents, phone endpoints, personas, and customer flows, and start simulations, in the signed-in account. ' +
   'Each tool does one of those things. ' +
-  'Tools that act inside a project take a project id when the connection is not already pinned to one. ' +
+  'Tools that act inside a project take a project id. When the person has more than one project, name the one they mean. Left out, a tool acts on the project the connection is pinned to, else on the default project of the credential, and a write is refused while the credential reaches more than one project. ' +
   'list_projects returns the projects this credential can use.';
 
 /** Added to the instructions only when the server lists the model migration tools. */
@@ -184,7 +184,7 @@ export const writeAnnotations = (title: string, { openWorld = false }: { openWor
 export const projectProperty = {
   type: 'string' as const,
   description:
-    'Roark project id. Required when this connection is not already pinned to one project. list_projects returns the ids this credential can use.',
+    "Roark project id. When the person has more than one project, name the one they mean. Left out: the project this connection is pinned to, else the credential's default project; a write with neither is refused while the credential reaches more than one project, and any call is refused when it has no default. list_projects returns the ids this credential can use.",
 };
 
 /** `after` and `limit`, with the page size the endpoint uses when `limit` is omitted. */
@@ -376,9 +376,10 @@ const requireRecord = (args: Record<string, unknown>, key: string): Record<strin
 };
 
 /**
- * The unpinned connector (`/mcp`) has no project, and customer-api rejects a call
- * that names none. A pinned connector already set `reqContext.project` on the SDK
- * client, so passing the same id again would be a second, conflicting scope.
+ * The SDK client for the project the call names, else the connection's own. A pinned connector
+ * already set `reqContext.project` on the SDK client, so passing the same id again would be a
+ * second, conflicting scope. With neither, the call names no project and customer-api acts on the
+ * credential's default project, or refuses it when the credential has none.
  */
 export const scopedClient = (reqContext: McpRequestContext, args: Record<string, unknown>): Roark => {
   if (
@@ -388,13 +389,35 @@ export const scopedClient = (reqContext: McpRequestContext, args: Record<string,
     throw new ToolInputError('project must be a non-empty string.');
   }
   const project = typeof args['project'] === 'string' ? args['project'] : reqContext.project;
-  if (!project) {
-    throw new ToolInputError(
-      'This connection is not pinned to a project. Pass a project id. list_projects returns the projects this credential can use.',
+  if (!project || project === reqContext.project) return reqContext.client;
+  return reqContext.client.withOptions({ project });
+};
+
+/** customer-api's code for a call that names no project from a credential that has no default. */
+const PROJECT_REQUIRED_CODE = 'missing_required_field';
+
+/**
+ * Says what to pass when a call that named no project is refused for naming none. customer-api
+ * words that refusal for a raw HTTP caller (a header); a tool takes `project` instead.
+ */
+const withProjectHint = (
+  error: unknown,
+  reqContext: McpRequestContext,
+  args: Record<string, unknown>,
+): unknown => {
+  if (
+    error instanceof APIError &&
+    error.status === 400 &&
+    args['project'] === undefined &&
+    !reqContext.project &&
+    isRecord(error.error) &&
+    error.error['code'] === PROJECT_REQUIRED_CODE
+  ) {
+    return new Error(
+      `${error.message} If it is the project that is missing, pass project: a call that names none acts on the credential's default project, and this credential has none it may use. list_projects returns the projects this credential can use.`,
     );
   }
-  if (project === reqContext.project) return reqContext.client;
-  return reqContext.client.withOptions({ project });
+  return error;
 };
 
 /**
@@ -456,8 +479,37 @@ const callApi = async (fn: () => Promise<unknown>): Promise<ToolCallResult> => {
   }
 };
 
+/**
+ * Lets a write that names no project on an unpinned connection go ahead only when the credential's
+ * project list was read and holds exactly one project: left out, the API acts on the credential's
+ * default project, which may not be the one the person means. Anything else refuses it with
+ * nothing written: several projects, none, a list that cannot be read, or one that fails.
+ */
+const refuseUnnamedProjectWrite = async (reqContext: McpRequestContext, args: Record<string, unknown>) => {
+  if (args['project'] !== undefined || reqContext.project) return;
+  let projects: unknown;
+  try {
+    const listed: unknown = await reqContext.client.project.list();
+    const data = isRecord(listed) ? listed['data'] : undefined;
+    projects = isRecord(data) ? data['projects'] : undefined;
+  } catch (error) {
+    throw new ToolInputError(
+      `This write names no project, and the projects this credential reaches could not be read (${error instanceof Error ? error.message : String(error)}), so nothing was written. Pass project. list_projects returns them.`,
+    );
+  }
+  if (Array.isArray(projects) && projects.length === 1) return;
+  throw new ToolInputError(
+    Array.isArray(projects) && projects.length > 1 ?
+      `This credential reaches ${projects.length} projects, so a write must name one. Ask the person which project they mean if it is not clear, and pass it as project. list_projects returns them.`
+    : 'This write names no project, and the projects this credential reaches could not be read as a list of exactly one, so nothing was written. Pass project. list_projects returns them.',
+  );
+};
+
 const handler =
-  (fn: (reqContext: McpRequestContext, args: Record<string, unknown>) => Promise<unknown>) =>
+  (
+    fn: (reqContext: McpRequestContext, args: Record<string, unknown>) => Promise<unknown>,
+    { projectWrite }: { projectWrite: boolean },
+  ) =>
   async ({
     reqContext,
     args,
@@ -465,7 +517,15 @@ const handler =
     reqContext: McpRequestContext;
     args: Record<string, unknown> | undefined;
   }): Promise<ToolCallResult> =>
-    callApi(() => fn(reqContext, args ?? {}));
+    callApi(async () => {
+      const given = args ?? {};
+      try {
+        if (projectWrite) await refuseUnnamedProjectWrite(reqContext, given);
+        return await fn(reqContext, given);
+      } catch (error) {
+        throw withProjectHint(error, reqContext, given);
+      }
+    });
 
 export const defineTool = (
   name: string,
@@ -486,7 +546,9 @@ export const defineTool = (
     outputSchema,
     annotations,
   },
-  handler: handler(fn),
+  handler: handler(fn, {
+    projectWrite: annotations?.readOnlyHint === false && 'project' in (inputSchema.properties ?? {}),
+  }),
 });
 
 const endpointSchema = {

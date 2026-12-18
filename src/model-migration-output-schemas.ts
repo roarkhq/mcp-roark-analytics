@@ -204,15 +204,43 @@ export const modelMigrationOutputSchemas = {
         object('One candidate.', {
           model: string("The provider's name for the model."),
           reasoningEffort: nullableString('The reasoning effort, if any.'),
+          helperReasoningEffort: nullableString(
+            'The effort for router, guard, signal and filler prompts. null: the same as reasoningEffort.',
+          ),
           problem: nullableString('Set for a setting that cannot be run. It costs nothing.'),
           ...money,
         }),
       ),
       problems: array('What stops a start with these choices. Empty: it can start.', string('A problem.')),
+      unnamedRecordedNames: array(
+        'Recorded names Roark does not know that namedModels does not name. Their requests run as currentModel.',
+        string('A recorded name.'),
+      ),
+      suggestedNamedModels: array(
+        "Roark's guess for recorded names it does not know, in the shape namedModels takes. A guess until the customer confirms it.",
+        object('One guess.', {
+          recordedName: string('The name as the recordings spell it.'),
+          model: string("The provider's name for the model Roark guesses it is."),
+        }),
+      ),
+      simulationQuestions: array(
+        'Guesses about the recordings that a run simulates on only once the customer confirms them, answered in simulationAnswers on start_model_migration.',
+        object('One question.', {
+          id: string('Send as simulationAnswers[].questionId.'),
+          kind: string('What the guess is about, such as HANDOVER or SIGNAL_RECORD.'),
+          question: string('The question in words, with what the recordings show.'),
+        }),
+      ),
       creditBalanceUsdMicros: nullableUsd(
         "The organization's spendable credit. null when this credential cannot read billing.",
       ),
     }),
+    {
+      askTheCustomer: array(
+        'What only the customer can say before a start, one question each. Put each to the customer and send their answers on start_model_migration in simulationAnswers and namedModels. Empty: nothing to ask.',
+        string('One question, with how to send its answer.'),
+      ),
+    },
   ),
   createReplaySet: single(
     object('The new set, waiting for its file, and where to send it.', {

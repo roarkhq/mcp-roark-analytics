@@ -286,7 +286,7 @@ describe('directory tool annotations', () => {
 });
 
 // Tools that return the response body with fields of their own beside it.
-const ADDS_TO_RESPONSE = ['create_replay_set'];
+const ADDS_TO_RESPONSE = ['create_replay_set', 'estimate_model_migration'];
 
 describe('directory tool output schemas', () => {
   const tools = directory();
