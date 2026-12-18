@@ -1,5 +1,12 @@
 # Changelog
 
+## [6.82.0](https://github.com/roarkhq/mcp-roark-analytics/compare/v6.81.0...v6.82.0) (2026-12-18)
+
+
+### Features
+
+* **mcp:** answer a model migration result's open questions ([#465](https://github.com/roarkhq/mcp-roark-analytics/issues/465)) ([a248f68](https://github.com/roarkhq/mcp-roark-analytics/commit/a248f68fa1d74eab82f4c49d1aacd4b793dce3ad))
+
 ## [6.81.0](https://github.com/roarkhq/mcp-roark-analytics/compare/v6.80.0...v6.81.0) (2026-12-18)
 
 
