@@ -1,5 +1,61 @@
 # Changelog
 
+## [6.79.0](https://github.com/roarkhq/mcp-roark-analytics/compare/v6.78.0...v6.79.0) (2026-12-18)
+
+
+### Features
+
+* **mcp:** mcp update ([#480](https://github.com/roarkhq/mcp-roark-analytics/issues/480)) ([78f4196](https://github.com/roarkhq/mcp-roark-analytics/commit/78f41963ded7eff4ef6ce32bea05c419766340cf))
+
+## [6.78.0](https://github.com/roarkhq/mcp-roark-analytics/compare/v6.77.0...v6.78.0) (2026-12-18)
+
+
+### Features
+
+* **mcp:** mcp update ([#478](https://github.com/roarkhq/mcp-roark-analytics/issues/478)) ([e4562ff](https://github.com/roarkhq/mcp-roark-analytics/commit/e4562ff9666bafee5819f90b5183b7cc960cffc4))
+
+## [6.77.0](https://github.com/roarkhq/mcp-roark-analytics/compare/v6.76.0...v6.77.0) (2026-12-18)
+
+
+### Features
+
+* **mcp:** mcp update ([#476](https://github.com/roarkhq/mcp-roark-analytics/issues/476)) ([d85795e](https://github.com/roarkhq/mcp-roark-analytics/commit/d85795e6a25b78bb8d83f6ab3eef2ec6da525c3f))
+
+## [6.76.0](https://github.com/roarkhq/mcp-roark-analytics/compare/v6.75.0...v6.76.0) (2026-12-18)
+
+
+### Features
+
+* **mcp:** mcp update ([#474](https://github.com/roarkhq/mcp-roark-analytics/issues/474)) ([21048f7](https://github.com/roarkhq/mcp-roark-analytics/commit/21048f76b08cc6a31cc62d2f378c23cd7507ce6c))
+
+## [6.75.0](https://github.com/roarkhq/mcp-roark-analytics/compare/v6.74.0...v6.75.0) (2026-12-18)
+
+
+### Features
+
+* **mcp:** mcp update ([#472](https://github.com/roarkhq/mcp-roark-analytics/issues/472)) ([b1e6509](https://github.com/roarkhq/mcp-roark-analytics/commit/b1e6509c0ddf7524061187d309ffb113575748dd))
+
+## [6.74.0](https://github.com/roarkhq/mcp-roark-analytics/compare/v6.73.0...v6.74.0) (2026-12-18)
+
+
+### Features
+
+* **mcp:** mcp update ([#470](https://github.com/roarkhq/mcp-roark-analytics/issues/470)) ([6572ed4](https://github.com/roarkhq/mcp-roark-analytics/commit/6572ed4c1cc772ee656de23a542b46541d68d986))
+
+## [6.73.0](https://github.com/roarkhq/mcp-roark-analytics/compare/v6.72.0...v6.73.0) (2026-12-18)
+
+
+### Features
+
+* **mcp:** mcp update ([#468](https://github.com/roarkhq/mcp-roark-analytics/issues/468)) ([a54e043](https://github.com/roarkhq/mcp-roark-analytics/commit/a54e0438278bd1ec0a9fd4beaf3f7a5feeb5951c))
+
+## [6.72.0](https://github.com/roarkhq/mcp-roark-analytics/compare/v6.71.0...v6.72.0) (2026-12-18)
+
+
+### Features
+
+* **mcp:** mcp update ([#466](https://github.com/roarkhq/mcp-roark-analytics/issues/466)) ([5c39882](https://github.com/roarkhq/mcp-roark-analytics/commit/5c39882479af74c7af01202374eef4bd08b16041))
+
 ## [6.71.0](https://github.com/roarkhq/mcp-roark-analytics/compare/v6.70.1...v6.71.0) (2026-12-18)
 
 
