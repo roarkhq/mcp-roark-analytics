@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.44.12](https://github.com/roarkhq/mcp-roark-analytics/compare/v4.44.11...v4.44.12) (2026-12-18)
+
+
+### Bug Fixes
+
+* **mcp:** on the unpinned connector, a call that names no project acts on the credential's only project when `GET /v1/projects` lists exactly one, in every tool that takes a project. When it lists several the call is refused as in 4.44.11, and when the list fails, times out or cannot be read as exactly one project the call is refused with nothing sent. Pinned connectors and calls that name a project are unchanged
+
 ## [4.44.11](https://github.com/roarkhq/mcp-roark-analytics/compare/v4.44.10...v4.44.11) (2026-12-18)
 
 
