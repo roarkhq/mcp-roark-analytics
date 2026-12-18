@@ -169,49 +169,6 @@ describe('model migration tools: the request each one sends', () => {
     expect(seen[0]!.project).toBe(other);
   });
 
-  it("sends a call that names no project without one when the connection is not pinned, so the API takes the credential's default", async () => {
-    const { client, seen } = stubClient(200, modelMigrationResponses['list_replay_sets']);
-    const result = await toolByName('list_replay_sets').handler({
-      reqContext: { client, project: undefined },
-      args: {},
-    });
-
-    expect(result.isError).toBeUndefined();
-    expect(seen).toHaveLength(1);
-    expect(seen[0]!.project).toBeNull();
-  });
-
-  it('says to pass project when the API refuses a call that names none from a credential with no default', async () => {
-    const { client } = stubClient(400, {
-      type: 'validation',
-      code: 'missing_required_field',
-      message: 'This credential is not tied to a single project.',
-    });
-    const result = await toolByName('list_model_migrations').handler({
-      reqContext: { client, project: undefined },
-      args: {},
-    });
-
-    expect(result.isError).toBe(true);
-    expect(text(result)).toMatch(/not tied to a single project/);
-    expect(text(result)).toMatch(/pass project: .* has none it may use\. list_projects/);
-  });
-
-  it('adds no project advice to a refusal of a call that named its project', async () => {
-    const { client } = stubClient(400, {
-      type: 'validation',
-      code: 'missing_required_field',
-      message: 'Something else is missing.',
-    });
-    const result = await toolByName('list_model_migrations').handler({
-      reqContext: { client, project: undefined },
-      args: { project: PROJECT_ID },
-    });
-
-    expect(result.isError).toBe(true);
-    expect(text(result)).not.toMatch(/pass project/);
-  });
-
   it('sends up to the 13 settings the API takes', async () => {
     const candidates = Array.from({ length: 13 }, (_, index) => ({ model: `model-${index}` }));
     const { result, seen } = await run('estimate_model_migration', { ...choices, candidates });
@@ -876,27 +833,16 @@ describe('model migration tools: the choices their input schemas take', () => {
   });
 });
 
-describe('a write that names no project on an unpinned connection', () => {
-  const projectsBody = (count: number) => ({
-    data: {
-      projects: Array.from({ length: count }, (_, index) => ({
-        id: `project-${index}`,
-        name: `Project ${index}`,
-      })),
-    },
-  });
-
-  /** A client whose GET /v1/projects lists `count` projects and whose other calls answer `body`. */
-  const listingClient = (count: number, body: unknown) => {
+describe('a call that names no project on an unpinned connection', () => {
+  /** A client that answers every request 200 with `body`, and records each one. */
+  const recordingClient = (body: unknown) => {
     const seen: string[] = [];
     const client = new Roark({
       bearerToken: 'test-token',
       maxRetries: 0,
       fetch: async (url, init) => {
-        const { pathname } = new URL(String(url));
-        seen.push(`${String(init?.method)} ${pathname}`);
-        const answer = pathname === '/v1/projects' ? projectsBody(count) : body;
-        return new Response(JSON.stringify(answer), {
+        seen.push(`${String(init?.method)} ${new URL(String(url)).pathname}`);
+        return new Response(JSON.stringify(body), {
           status: 200,
           headers: { 'content-type': 'application/json' },
         });
@@ -905,129 +851,47 @@ describe('a write that names no project on an unpinned connection', () => {
     return { client, seen };
   };
 
-  /** A client whose GET /v1/projects answers with `list`, and whose other calls answer 200. */
-  const clientListing = (list: (signal?: AbortSignal | null) => Promise<Response>) => {
-    const seen: string[] = [];
-    const client = new Roark({
-      bearerToken: 'test-token',
-      maxRetries: 0,
-      timeout: 200,
-      fetch: async (url, init) => {
-        const { pathname } = new URL(String(url));
-        seen.push(`${String(init?.method)} ${pathname}`);
-        if (pathname === '/v1/projects') return list(init?.signal);
-        return new Response(JSON.stringify(createdReplaySet), {
-          status: 200,
-          headers: { 'content-type': 'application/json' },
-        });
-      },
-    });
-    return { client, seen };
-  };
+  const REFUSAL =
+    'This connection is not pinned to a project, so this call must name one. Ask the person which project they mean if it is not clear, and pass it as project. list_projects returns the projects this credential can use.';
 
-  const json = (status: number, body: unknown) => async () =>
-    new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
-
-  const never = (signal?: AbortSignal | null) =>
-    new Promise<Response>((_, reject) => {
-      signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
-    });
-
-  it.each([
-    [
-      'the list fails with a 500',
-      json(500, { type: 'internal', code: 'internal', message: 'Something broke.' }),
-    ],
-    ['the list times out', never],
-    ['the list answers in a shape the guard cannot read', json(200, { data: [{ id: 'a' }, { id: 'b' }] })],
-    ['the list holds no project', json(200, { data: { projects: [] } })],
-  ])('is refused, and nothing is written, when %s', async (_, list) => {
-    const { client, seen } = clientListing(list);
-    const result = await toolByName('create_replay_set').handler({
-      reqContext: { client, project: undefined },
-      args: modelMigrationInputs['create_replay_set']!,
-    });
-
-    expect(result.isError).toBe(true);
-    expect(text(result)).toMatch(/nothing was written\. Pass project/);
-    expect(seen).toEqual(['GET /v1/projects']);
-  });
-
-  it('is refused, and nothing is written, while the credential reaches more than one project', async () => {
-    const { client, seen } = listingClient(2, createdReplaySet);
-    const result = await toolByName('create_replay_set').handler({
-      reqContext: { client, project: undefined },
-      args: modelMigrationInputs['create_replay_set']!,
-    });
-
-    expect(result.isError).toBe(true);
-    expect(text(result)).toMatch(/reaches 2 projects, so a write must name one/);
-    expect(text(result)).toMatch(/pass it as project/);
-    expect(seen).toEqual(['GET /v1/projects']);
-  });
-
-  it("goes to the credential's default project when it reaches only that one", async () => {
-    const { client, seen } = listingClient(1, createdReplaySet);
-    const result = await toolByName('create_replay_set').handler({
-      reqContext: { client, project: undefined },
-      args: modelMigrationInputs['create_replay_set']!,
-    });
-
-    expect(result.isError).toBeUndefined();
-    expect(seen).toEqual(['GET /v1/projects', 'POST /v1/model-migration/replay-set']);
-  });
-
-  it('lists nothing for a write that names its project, a pinned connection, or a read', async () => {
-    const named = listingClient(2, createdReplaySet);
-    await toolByName('create_replay_set').handler({
-      reqContext: { client: named.client, project: undefined },
-      args: { ...modelMigrationInputs['create_replay_set'], project: PROJECT_ID },
-    });
-    const pinned = listingClient(2, createdReplaySet);
-    await toolByName('create_replay_set').handler({
-      reqContext: { client: pinned.client, project: PROJECT_ID },
-      args: modelMigrationInputs['create_replay_set']!,
-    });
-    const read = listingClient(2, { data: [] });
-    await toolByName('list_replay_sets').handler({
-      reqContext: { client: read.client, project: undefined },
-      args: {},
-    });
-
-    expect(named.seen).toEqual(['POST /v1/model-migration/replay-set']);
-    expect(pinned.seen).toEqual(['POST /v1/model-migration/replay-set']);
-    expect(read.seen).toEqual(['GET /v1/model-migration/replay-set']);
-  });
-
-  it('applies to every write tool that takes a project, across the directory', async () => {
-    const writes = selectTools({
+  it('is refused by every tool that takes a project, reads and writes, with nothing sent', async () => {
+    const scoped = selectTools({
       toolSurface: 'directory',
       codeExecutionMode: 'local',
       modelMigrationTools: true,
-    }).filter(
-      ({ tool }) =>
-        tool.annotations?.readOnlyHint === false && 'project' in (tool.inputSchema.properties ?? {}),
+    }).filter(({ tool }) => 'project' in (tool.inputSchema.properties ?? {}));
+    const names = scoped.map(({ tool }) => tool.name);
+    expect(names).toEqual(
+      expect.arrayContaining([
+        'list_agents',
+        'create_agent',
+        ...modelMigrationTools().map(({ tool }) => tool.name),
+      ]),
     );
-    expect(writes.map(({ tool }) => tool.name)).toContain('start_model_migration');
-    expect(writes.length).toBeGreaterThan(5);
 
-    for (const { tool, handler } of writes) {
-      const { client, seen } = listingClient(3, {});
-      const result = await handler({ reqContext: { client, project: undefined }, args: {} });
-      expect([tool.name, result.isError, seen]).toEqual([tool.name, true, ['GET /v1/projects']]);
+    for (const { tool, handler } of scoped) {
+      const { client, seen } = recordingClient({});
+      const args = modelMigrationInputs[tool.name] ?? {};
+      const result = await handler({ reqContext: { client, project: undefined }, args });
+      expect([tool.name, result.isError, text(result), seen]).toEqual([tool.name, true, REFUSAL, []]);
     }
   });
 
-  it('tells the client to name the project when the person has more than one', () => {
-    const description = (
-      toolByName('start_model_migration').tool.inputSchema.properties as Record<
-        string,
-        { description: string }
-      >
-    )['project']!.description;
-    expect(description).toMatch(/When the person has more than one project, name the one they mean/);
-    expect(DIRECTORY_SERVER_INSTRUCTIONS).toMatch(
-      /a write is refused while the credential reaches more than one project/,
-    );
+  it('goes ahead when the call names its project, or the connection is pinned', async () => {
+    const named = recordingClient(createdReplaySet);
+    const namedResult = await toolByName('create_replay_set').handler({
+      reqContext: { client: named.client, project: undefined },
+      args: { ...modelMigrationInputs['create_replay_set'], project: PROJECT_ID },
+    });
+    const pinned = recordingClient({ data: [] });
+    const pinnedResult = await toolByName('list_replay_sets').handler({
+      reqContext: { client: pinned.client, project: PROJECT_ID },
+      args: {},
+    });
+
+    expect(namedResult.isError).toBeUndefined();
+    expect(named.seen).toEqual(['POST /v1/model-migration/replay-set']);
+    expect(pinnedResult.isError).toBeUndefined();
+    expect(pinned.seen).toEqual(['GET /v1/model-migration/replay-set']);
   });
 });

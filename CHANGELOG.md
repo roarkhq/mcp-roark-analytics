@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.44.11](https://github.com/roarkhq/mcp-roark-analytics/compare/v4.44.10...v4.44.11) (2026-12-18)
+
+
+### Bug Fixes
+
+* **mcp:** on the unpinned connector, every tool that takes a project refuses a call that names none, reads and writes alike, migration tools included, and sends nothing, as in 4.44.9. The refusal tells the client to ask the person which project they mean, pass it as `project`, and find the ids with `list_projects`. Pinned connectors and calls that name a project are unchanged
+
 ## [4.44.10](https://github.com/roarkhq/mcp-roark-analytics/compare/v4.44.9...v4.44.10) (2026-12-18)
 
 
