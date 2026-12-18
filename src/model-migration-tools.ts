@@ -37,7 +37,11 @@ import { modelMigrationOutputSchemas as schemas } from './model-migration-output
 const BASE = '/v1/model-migration';
 const UUID_PATTERN = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 const PLATFORM_ANSWERS = ['YES', 'NO', 'NOT_KNOWN'] as const;
-const MAX_CANDIDATES = 6;
+/** The API's limit, which list_migration_models returns as maxSettingCount. */
+const MAX_CANDIDATES = 13;
+/** The API's limit on namedModels. */
+const MAX_NAMED_MODELS = 50;
+const SIMULATION_ANSWERS = ['YES', 'NO'] as const;
 const MAX_LIST_LIMIT = 50;
 /** The API's own limits: a whole number of millionths of a dollar above zero, at most $10,000. */
 const MAX_SPEND_CAP_USD_MICROS = 10_000_000_000;
@@ -151,13 +155,27 @@ const optionalListLimit = (args: Record<string, unknown>): number | undefined =>
     undefined
   : requireWholeNumber(args, 'limit', { min: 1, max: MAX_LIST_LIMIT });
 
-type Candidate = { model: string; reasoningEffort?: string | null };
+type Candidate = { model: string; reasoningEffort?: string | null; helperReasoningEffort?: string | null };
+
+/** An optional effort: left out, null, or a non-empty string. */
+const optionalEffort = (
+  entry: Record<string, unknown>,
+  key: 'reasoningEffort' | 'helperReasoningEffort',
+  index: number,
+): string | null | undefined => {
+  const effort = entry[key];
+  if (effort === undefined || effort === null) return effort;
+  if (typeof effort !== 'string' || effort.length === 0) {
+    throw new ToolInputError(`candidates[${index}].${key} must be a non-empty string or null.`);
+  }
+  return effort;
+};
 
 const requireCandidates = (args: Record<string, unknown>): Candidate[] => {
   const value = args['candidates'];
   if (!Array.isArray(value) || value.length === 0 || value.length > MAX_CANDIDATES) {
     throw new ToolInputError(
-      `candidates is required: 1 to ${MAX_CANDIDATES} objects of { model, reasoningEffort }.`,
+      `candidates is required: 1 to ${MAX_CANDIDATES} objects of { model, reasoningEffort, helperReasoningEffort }.`,
     );
   }
   return value.map((entry, index) => {
@@ -166,13 +184,68 @@ const requireCandidates = (args: Record<string, unknown>): Candidate[] => {
     if (typeof model !== 'string' || model.length === 0) {
       throw new ToolInputError(`candidates[${index}].model is required and must be a non-empty string.`);
     }
-    const effort = entry['reasoningEffort'];
-    if (effort === undefined) return { model };
-    if (effort !== null && (typeof effort !== 'string' || effort.length === 0)) {
-      throw new ToolInputError(`candidates[${index}].reasoningEffort must be a non-empty string or null.`);
-    }
-    return { model, reasoningEffort: effort };
+    const reasoningEffort = optionalEffort(entry, 'reasoningEffort', index);
+    const helperReasoningEffort = optionalEffort(entry, 'helperReasoningEffort', index);
+    return {
+      model,
+      ...(reasoningEffort !== undefined && { reasoningEffort }),
+      ...(helperReasoningEffort !== undefined && { helperReasoningEffort }),
+    };
   });
+};
+
+/** Each entry an object of non-empty strings under `keys`, and `unique` given once across them. */
+const optionalObjects = <K extends string>(
+  args: Record<string, unknown>,
+  key: string,
+  { keys, unique, max }: { keys: readonly K[]; unique: K; max: number },
+): Record<K, string>[] | undefined => {
+  const value = args[key];
+  if (value === undefined) return undefined;
+  const shape = `{ ${keys.join(', ')} }`;
+  if (!Array.isArray(value) || value.length > max) {
+    throw new ToolInputError(`${key} must be an array of at most ${max} objects of ${shape}.`);
+  }
+  const seen = new Set<string>();
+  return value.map((entry, index) => {
+    if (!isRecord(entry)) throw new ToolInputError(`${key}[${index}] must be an object of ${shape}.`);
+    const out = {} as Record<K, string>;
+    for (const name of keys) {
+      const field = entry[name];
+      if (typeof field !== 'string' || field.length === 0) {
+        throw new ToolInputError(`${key}[${index}].${name} is required and must be a non-empty string.`);
+      }
+      out[name] = field;
+    }
+    if (seen.has(out[unique])) {
+      throw new ToolInputError(`${key} gives ${unique} ${out[unique]} more than once; give each once.`);
+    }
+    seen.add(out[unique]);
+    return out;
+  });
+};
+
+const optionalNamedModels = (args: Record<string, unknown>) =>
+  optionalObjects(args, 'namedModels', {
+    keys: ['recordedName', 'model'],
+    unique: 'recordedName',
+    max: MAX_NAMED_MODELS,
+  });
+
+const optionalSimulationAnswers = (args: Record<string, unknown>) => {
+  const answers = optionalObjects(args, 'simulationAnswers', {
+    keys: ['questionId', 'answer'],
+    unique: 'questionId',
+    max: Number.MAX_SAFE_INTEGER,
+  });
+  answers?.forEach((entry, index) => {
+    if (!(SIMULATION_ANSWERS as readonly string[]).includes(entry.answer)) {
+      throw new ToolInputError(
+        `simulationAnswers[${index}].answer must be one of: ${SIMULATION_ANSWERS.join(', ')}.`,
+      );
+    }
+  });
+  return answers;
 };
 
 const requirePlatformAnswers = (args: Record<string, unknown>) => {
@@ -189,12 +262,16 @@ const requirePlatformAnswers = (args: Record<string, unknown>) => {
 };
 
 /** The choices an estimate and a start share. */
-const choicesBody = (args: Record<string, unknown>) => ({
-  replaySetId: requireUuid(args, 'replaySetId'),
-  currentModel: requireString(args, 'currentModel'),
-  candidates: requireCandidates(args),
-  platformAnswers: requirePlatformAnswers(args),
-});
+const choicesBody = (args: Record<string, unknown>) => {
+  const namedModels = optionalNamedModels(args);
+  return {
+    replaySetId: requireUuid(args, 'replaySetId'),
+    currentModel: requireString(args, 'currentModel'),
+    ...(namedModels && { namedModels }),
+    candidates: requireCandidates(args),
+    platformAnswers: requirePlatformAnswers(args),
+  };
+};
 
 // ── Upload ──────────────────────────────────────────────────────────────────────────────────────
 
@@ -252,9 +329,59 @@ const withUploadSteps = (response: unknown, filePath: string): unknown => {
   };
 };
 
+// ── Estimate ────────────────────────────────────────────────────────────────────────────────────
+
+const recordsOf = (value: unknown): Record<string, unknown>[] =>
+  Array.isArray(value) ? value.filter(isRecord) : [];
+
+const isText = (value: unknown): value is string => typeof value === 'string' && value.length > 0;
+
+/**
+ * What only the customer can say before a start, one question each, in words an agent can put to
+ * them: the guesses a run simulates on only once confirmed, and the recorded names Roark does not
+ * know that namedModels does not name yet, with Roark's own guess where it has one.
+ */
+export const customerQuestionsOf = (estimate: Record<string, unknown>): string[] => {
+  const guessOf = new Map(
+    recordsOf(estimate['suggestedNamedModels'])
+      .filter((entry) => isText(entry['recordedName']) && isText(entry['model']))
+      .map((entry) => [entry['recordedName'] as string, entry['model'] as string]),
+  );
+  const unnamed = (
+    Array.isArray(estimate['unnamedRecordedNames']) ?
+      estimate['unnamedRecordedNames']
+    : []).filter(isText);
+  return [
+    ...recordsOf(estimate['simulationQuestions'])
+      .filter((question) => isText(question['id']) && isText(question['question']))
+      .map(
+        (question) =>
+          `${question['question']} Ask the customer. Do not answer it from the recordings, which are what the guess came from, and do not answer it for them. Send what they say on start_model_migration in simulationAnswers as { questionId: '${question['id']}', answer }, with answer 'YES' or 'NO'. YES: the run simulates conversations on this guess. NO: it does not take the guess, and a run that needs it compares the recorded requests only. If you cannot ask the customer, send no answer, which works as NO.`,
+      ),
+    ...unnamed.map((name) => {
+      const guess = guessOf.get(name);
+      return (
+        `The recordings name a model '${name}' that Roark does not know, so its requests run as currentModel.` +
+        (guess ? ` Roark's guess is that it is ${guess}.` : '') +
+        ` Ask the customer which model it is. Send it only once they say, in namedModels as { recordedName: '${name}', model }, on estimate_model_migration again to see the cost and then on start_model_migration.`
+      );
+    }),
+  ];
+};
+
+/** The estimate as the API returns it, with what to ask the customer before a start. */
+const withCustomerQuestions = (response: unknown): unknown => {
+  if (!isRecord(response) || !isRecord(response['data'])) return response;
+  return { ...response, askTheCustomer: customerQuestionsOf(response['data']) };
+};
+
 // ── Metadata ────────────────────────────────────────────────────────────────────────────────────
 
-const meta = (operation: Operation, httpMethod: 'get' | 'post' | 'put', path: string): Metadata => ({
+const meta = (
+  operation: Operation,
+  httpMethod: 'get' | 'post' | 'put' | 'delete',
+  path: string,
+): Metadata => ({
   resource: 'modelMigration',
   operation,
   tags: [],
@@ -330,8 +457,7 @@ const choicesProperties = {
     type: 'array' as const,
     minItems: 1,
     maxItems: MAX_CANDIDATES,
-    description:
-      'The settings to compare with the model in use: 1 to 6, each a different model or a different reasoning effort, from the models list_migration_models marks canBeTested.',
+    description: `The settings to compare with the model in use: 1 to ${MAX_CANDIDATES} (list_migration_models gives the limit as maxSettingCount), each a different model or a different reasoning effort, from the models list_migration_models marks canBeTested.`,
     items: {
       type: 'object' as const,
       properties: {
@@ -341,8 +467,34 @@ const choicesProperties = {
           description:
             "One of the model's reasoningEfforts, as the provider spells it, such as low. When omitted, the model's own default.",
         },
+        helperReasoningEffort: {
+          type: ['string', 'null'] as const,
+          description:
+            'The effort for router, guard, signal and filler prompts, from the same reasoningEfforts, such as none. Only when platformAnswers.reasoningEffortPerPrompt is YES; the API refuses it otherwise. When omitted, those prompts take reasoningEffort too.',
+        },
       },
       required: ['model'],
+    },
+  },
+  namedModels: {
+    type: 'array' as const,
+    maxItems: MAX_NAMED_MODELS,
+    description:
+      "The model each recorded name Roark does not know stands for, such as a deployment name: each name once. The estimate's askTheCustomer asks about each such name, with Roark's guess where it has one; send a name only once the customer says which model it is, never Roark's guess unasked. A name left out runs as currentModel.",
+    items: {
+      type: 'object' as const,
+      properties: {
+        recordedName: {
+          type: 'string' as const,
+          description: "The name as the recordings spell it, from the estimate's unnamedRecordedNames.",
+        },
+        model: {
+          type: 'string' as const,
+          description:
+            "The provider's name for the model it stands for, one list_migration_models marks canBeCurrent.",
+        },
+      },
+      required: ['recordedName', 'model'],
     },
   },
   platformAnswers: {
@@ -358,7 +510,8 @@ const choicesProperties = {
       reasoningEffortPerPrompt: {
         type: 'string' as const,
         enum: [...PLATFORM_ANSWERS],
-        description: 'Can reasoning effort be set for each prompt on its own?',
+        description:
+          'Can reasoning effort be set for each prompt on its own? YES lets a candidate give router, guard, signal and filler prompts their own helperReasoningEffort.',
       },
     },
     required: ['apiFamilyMayChange', 'reasoningEffortPerPrompt'],
@@ -419,7 +572,8 @@ export function modelMigrationTools(): McpTool[] {
     tool(
       'estimate_model_migration',
       'Estimate model migration',
-      'Works out what a model migration would cost with these choices, and what would stop it from starting. Takes the same choices as start_model_migration, minus the name, the confirmation and the cap. Calls no model, charges nothing and stores nothing. problems lists what stops a start; empty means it can start. totalHighUsdMicros is the most the run can be charged: use it as spendCapUsdMicros unless the customer wants it to stop sooner. Show the customer the cost before starting.' +
+      'Works out what a model migration would cost with these choices, and what would stop it from starting. Takes the same choices as start_model_migration, minus the name, the confirmation, the cap and simulationAnswers. Calls no model, charges nothing and stores nothing. problems lists what stops a start; empty means it can start. totalHighUsdMicros is the most the run can be charged: use it as spendCapUsdMicros unless the customer wants it to stop sooner. Show the customer the cost before starting.' +
+        ' askTheCustomer lists what only the customer can say before a start: guesses about the recordings that the run simulates on only once confirmed, and recorded model names Roark does not know. Put each to the customer as it is written and wait for their answer; never answer them yourself. Send the answers on start_model_migration in simulationAnswers and namedModels, and estimate again after changing namedModels.' +
         ' Amounts are in millionths of a dollar: 1000000 is $1.' +
         FLAGS_NOTE,
       objectSchema({ project: projectProperty, ...choicesProperties }, CHOICES_REQUIRED),
@@ -429,7 +583,7 @@ export function modelMigrationTools(): McpTool[] {
       meta('read', 'post', '/estimate'),
       async (reqContext, args) => {
         const body = choicesBody(args);
-        return client(reqContext, args).post(`${BASE}/estimate`, { body });
+        return withCustomerQuestions(await client(reqContext, args).post(`${BASE}/estimate`, { body }));
       },
     ),
     tool(
@@ -465,7 +619,7 @@ export function modelMigrationTools(): McpTool[] {
     tool(
       'get_model_migration',
       'Get model migration',
-      'Returns one model migration in a Roark project. While status is PENDING or RUNNING, run says where it is: its stage, calls started and ended per stage and per model, and what it has spent against spendCapUsdMicros; ask again every minute or so until it ends. Once COMPLETED, result has the verdict, each part of the pipeline with its figures, and the open questions only the customer can answer, in the Roark app. A run that stopped at its cap or time limit, was stopped, or failed can be continued when run.canContinue is true, or finished with what it has when run.canFinish is true. An imported result has run null.' +
+      'Returns one model migration in a Roark project. While status is PENDING or RUNNING, run says where it is: its stage, calls started and ended per stage and per model, and what it has spent against spendCapUsdMicros; ask again every minute or so until it ends. Once COMPLETED, result has the verdict, each part of the pipeline with its figures, and the open questions only the customer can answer, with answer_model_migration_question or in the Roark app; decisions has the answers given and the verdict they make, and run.answerRerunAnswers the answers whose re-run a confirmed cost starts now. After a re-run an answer started, the migration is COMPLETED again whether or not its result was kept: a new result.resultVersion means it was; an answer whose rerun.notKeptReason is set means it was not, and the earlier result stands. A run that stopped at its cap or time limit, was stopped, or failed can be continued when run.canContinue is true, or finished with what it has when run.canFinish is true. An imported result has run null.' +
         FLAGS_NOTE,
       objectSchema({ project: projectProperty, migrationId: migrationIdProperty }, ['migrationId']),
       schemas.migration,
@@ -539,6 +693,7 @@ export function modelMigrationTools(): McpTool[] {
       'start_model_migration',
       'Start model migration',
       'Starts a paid model migration in a Roark project: Roark replays a READY replay set on the model in use and on each candidate at the model providers, compares what they do, and writes a result. Before it: list_migration_models, a READY set, and estimate_model_migration with the same choices, whose problems must be empty. Show the customer the estimate and the cap, and ask them to confirm that the file holds no caller details (such as names, phone numbers or account numbers), since the requests go to the providers exactly as uploaded. Set noCallerDetailsConfirmed true only after they confirm it.' +
+        " Put the estimate's askTheCustomer to the customer first, and send their answers in simulationAnswers and namedModels." +
         MONEY_NOTE +
         ' A project runs one migration at a time. Returns the migration; follow it with get_model_migration.' +
         PERSON_NOTE +
@@ -560,6 +715,22 @@ export function modelMigrationTools(): McpTool[] {
           spendCapUsdMicros: spendCapProperty(
             "The most the migration may cost the customer; it stops at it with what it has. Take it from the estimate's totalHighUsdMicros unless the customer wants a lower cap.",
           ),
+          simulationAnswers: {
+            type: 'array',
+            description:
+              "The customer's answers to the estimate's simulationQuestions, which its askTheCustomer puts in words: each question at most once. YES: the run simulates conversations on the guess. NO, or no answer: it does not take the guess, and a run that needs it compares the recorded requests only. Send only what the customer said, never an answer drawn from the recordings or given for them; an answer to a question the estimate does not ask is refused.",
+            items: {
+              type: 'object',
+              properties: {
+                questionId: {
+                  type: 'string',
+                  description: "The id of a question in the estimate's simulationQuestions.",
+                },
+                answer: { type: 'string', enum: [...SIMULATION_ANSWERS], description: 'YES or NO.' },
+              },
+              required: ['questionId', 'answer'],
+            },
+          },
         },
         ['name', ...CHOICES_REQUIRED, 'noCallerDetailsConfirmed', 'spendCapUsdMicros'],
       ),
@@ -572,11 +743,13 @@ export function modelMigrationTools(): McpTool[] {
             'noCallerDetailsConfirmed must be true. Ask the customer to confirm that the recorded requests hold no caller details, and set it only once they have.',
           );
         }
+        const simulationAnswers = optionalSimulationAnswers(args);
         const body = {
           name: requireString(args, 'name'),
           ...choicesBody(args),
           noCallerDetailsConfirmed: true,
           spendCapUsdMicros: requireSpendCap(args),
+          ...(simulationAnswers && { simulationAnswers }),
         };
         return client(reqContext, args).post(BASE, { body });
       },
@@ -645,6 +818,93 @@ export function modelMigrationTools(): McpTool[] {
         const id = requireUuid(args, 'migrationId');
         const body = { spendCapUsdMicros: requireSpendCap(args) };
         return client(reqContext, args).post(`${BASE}/${id}/continue`, { body });
+      },
+    ),
+    tool(
+      'answer_model_migration_question',
+      'Answer model migration question',
+      "Saves the customer's answer to one of result.openQuestions as the current one; the one before it stays in decisions.questions[].history. Ask the customer: the question is theirs to decide, never answer it for them. Send one of the question's answers[].id as answerId, or leave answerId out and say what instead in note. Send result.resultVersion from get_model_migration. An answer the result has measured changes decisions.effectiveVerdict at once. One that needs new runs waits on a re-run, which Roark runs by hand at no cost to the customer, unless the answer is in run.answerRerunAnswers and the customer confirms its cost: then send its rerun.highUsdMicros as confirmedRerunUsdMicros and the re-run starts now, holding that much of the organization's Roark credit and charged like a run. Show the customer rerun.lowUsdMicros to rerun.highUsdMicros and rerun.estimate.minutes first, and send confirmedRerunUsdMicros only once they confirm. After a re-run starts, read the migration until its status is COMPLETED again, but COMPLETED alone does not mean the answer is in the result: compare result.resultVersion with the one you sent. A new version is the result of the re-run. If it is unchanged and the answer's rerun.notKeptReason (in decisions.questions[].answer) is set, the re-run's result was not kept, the earlier result stands, and Roark re-runs the answer by hand. STOPPED_BY_MEMBER and STOPPED_AT_SPEND_CAP are charged for what they used; STOPPED_AT_TIME_LIMIT, FEWER_REQUESTS, NOT_PLAYED_AGAIN and FAILED are not, and what they used goes back to the organization's credit." +
+        ' Amounts are in millionths of a dollar: 1000000 is $1.' +
+        PERSON_NOTE +
+        FLAGS_NOTE,
+      objectSchema(
+        {
+          project: projectProperty,
+          migrationId: migrationIdProperty,
+          questionId: { type: 'string', description: "The question's id in result.openQuestions." },
+          answerId: {
+            type: 'string',
+            description:
+              "One of the question's answers[].id. Leave it out for none of them, and say what instead in note.",
+          },
+          note: {
+            type: 'string',
+            description:
+              'Up to 2000 characters, read by a person at Roark and never run. Needed when answerId is left out.',
+          },
+          resultVersion: {
+            type: 'string',
+            description:
+              'result.resultVersion from get_model_migration. Refused once the result has been replaced: read it again and ask again.',
+          },
+          confirmedRerunUsdMicros: {
+            type: 'integer',
+            minimum: 1,
+            maximum: MAX_SPEND_CAP_USD_MICROS,
+            description:
+              "Only once the customer confirms the cost, for an answer in run.answerRerunAnswers: that answer's rerun.highUsdMicros. Starts the re-run now. Leave it out to save the answer for Roark to re-run by hand.",
+          },
+        },
+        ['migrationId', 'questionId', 'resultVersion'],
+      ),
+      schemas.migration,
+      // With a confirmed cost it starts paid calls at the model providers, as continue does.
+      writeAnnotations('Answer model migration question', { openWorld: true }),
+      meta('write', 'post', '/{migrationId}/question/{questionId}/answer'),
+      async (reqContext, args) => {
+        const id = requireUuid(args, 'migrationId');
+        const questionId = encodeURIComponent(requireString(args, 'questionId'));
+        const answerId = optionalString(args, 'answerId');
+        const note = optionalString(args, 'note');
+        if (answerId === undefined && note === undefined) {
+          throw new ToolInputError(
+            "answerId or note is required: one of the question's answers[].id, or what the customer would do instead.",
+          );
+        }
+        const confirmed =
+          args['confirmedRerunUsdMicros'] === undefined ?
+            undefined
+          : requireWholeNumber(args, 'confirmedRerunUsdMicros', { min: 1, max: MAX_SPEND_CAP_USD_MICROS });
+        const body = omitUndefined({
+          answerId,
+          note,
+          resultVersion: requireString(args, 'resultVersion'),
+          confirmedRerunUsdMicros: confirmed,
+        });
+        return client(reqContext, args).post(`${BASE}/${id}/question/${questionId}/answer`, { body });
+      },
+    ),
+    tool(
+      'clear_model_migration_answer',
+      'Clear model migration answer',
+      'Takes back the current answer to one of result.openQuestions, so the question is open again. The answer stays in decisions.questions[].history. Changes nothing when the question has no current answer. A re-run already started with the answer carries on.' +
+        PERSON_NOTE +
+        FLAGS_NOTE,
+      objectSchema(
+        {
+          project: projectProperty,
+          migrationId: migrationIdProperty,
+          questionId: { type: 'string', description: "The question's id in result.openQuestions." },
+        },
+        ['migrationId', 'questionId'],
+      ),
+      schemas.migration,
+      writeAnnotations('Clear model migration answer'),
+      meta('write', 'delete', '/{migrationId}/question/{questionId}/answer'),
+      async (reqContext, args) => {
+        const id = requireUuid(args, 'migrationId');
+        const questionId = encodeURIComponent(requireString(args, 'questionId'));
+        return client(reqContext, args).delete(`${BASE}/${id}/question/${questionId}/answer`);
       },
     ),
     tool(

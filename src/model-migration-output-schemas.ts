@@ -123,6 +123,13 @@ const migrationDetail = object('A model migration with its run and its result.',
         'Settings that send no more requests of a prompt, and why. Their other prompts carry on.',
         object('One stop.'),
       ),
+      answerRerunAnswers: array(
+        'The answers whose re-run a confirmed cost starts now, with answer_model_migration_question and confirmedRerunUsdMicros.',
+        object('One answer to one open question.', {
+          questionId: string('The question.'),
+          answerId: string('The answer.'),
+        }),
+      ),
     },
   ),
   result: nullableObject('The result. null while there is none.', {
@@ -131,11 +138,25 @@ const migrationDetail = object('A model migration with its run and its result.',
     candidates: array('Each setting compared, with its outcome.', object('One setting.')),
     parts: array('Each part of the pipeline with its verdict and per-check figures.', object('One part.')),
     comparison: nullableObject('The model in use against itself and each setting, in total and per prompt.'),
+    resultVersion: string('Names this result. answer_model_migration_question takes it as resultVersion.'),
     openQuestions: array(
-      'What only the customer can decide, each with its possible answers. Answered on the result page in the Roark app.',
+      'What only the customer can decide, each with its possible answers. Answered with answer_model_migration_question, or on the result page in the Roark app. An answer that needs new runs has rerun: its estimate, and lowUsdMicros to highUsdMicros it may cost.',
       object('One question.'),
     ),
   }),
+  decisions: nullableObject(
+    "The answers given to the result's open questions. null while there is no result.",
+    {
+      questions: array(
+        'One per open question: the current answer (null while open), with its state and any re-run, and its history. answer.rerun.notKeptReason is set when a re-run it started ended without a result to keep: the earlier result stands.',
+        object('One question.'),
+      ),
+      effectiveVerdict: object(
+        'The verdict for the answers given so far. basis RESULT: the result itself. ANSWERS: the outcome they match. WAITING_ON_RERUN: an answer waits on a re-run.',
+      ),
+      progress: object('How many are answered, of how many, and how many wait on a re-run.'),
+    },
+  ),
 });
 
 const money = {
@@ -183,15 +204,43 @@ export const modelMigrationOutputSchemas = {
         object('One candidate.', {
           model: string("The provider's name for the model."),
           reasoningEffort: nullableString('The reasoning effort, if any.'),
+          helperReasoningEffort: nullableString(
+            'The effort for router, guard, signal and filler prompts. null: the same as reasoningEffort.',
+          ),
           problem: nullableString('Set for a setting that cannot be run. It costs nothing.'),
           ...money,
         }),
       ),
       problems: array('What stops a start with these choices. Empty: it can start.', string('A problem.')),
+      unnamedRecordedNames: array(
+        'Recorded names Roark does not know that namedModels does not name. Their requests run as currentModel.',
+        string('A recorded name.'),
+      ),
+      suggestedNamedModels: array(
+        "Roark's guess for recorded names it does not know, in the shape namedModels takes. A guess until the customer confirms it.",
+        object('One guess.', {
+          recordedName: string('The name as the recordings spell it.'),
+          model: string("The provider's name for the model Roark guesses it is."),
+        }),
+      ),
+      simulationQuestions: array(
+        'Guesses about the recordings that a run simulates on only once the customer confirms them, answered in simulationAnswers on start_model_migration.',
+        object('One question.', {
+          id: string('Send as simulationAnswers[].questionId.'),
+          kind: string('What the guess is about, such as HANDOVER or SIGNAL_RECORD.'),
+          question: string('The question in words, with what the recordings show.'),
+        }),
+      ),
       creditBalanceUsdMicros: nullableUsd(
         "The organization's spendable credit. null when this credential cannot read billing.",
       ),
     }),
+    {
+      askTheCustomer: array(
+        'What only the customer can say before a start, one question each. Put each to the customer and send their answers on start_model_migration in simulationAnswers and namedModels. Empty: nothing to ask.',
+        string('One question, with how to send its answer.'),
+      ),
+    },
   ),
   createReplaySet: single(
     object('The new set, waiting for its file, and where to send it.', {

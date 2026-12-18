@@ -108,12 +108,16 @@ const WRITES = [
   'set_model_migration_spend_cap',
   'continue_model_migration',
   'finish_model_migration',
+  'answer_model_migration_question',
+  'clear_model_migration_answer',
 ];
 
 // Reads that are a POST because they take a body, and store nothing.
 const READS_BY_POST = ['estimate_model_migration'];
 // Writes that replace one value, so they are a PUT.
 const WRITES_BY_PUT = ['set_model_migration_spend_cap'];
+// Writes that take something back, so they are a DELETE.
+const WRITES_BY_DELETE = ['clear_model_migration_answer'];
 
 describe('directory tool surface', () => {
   const tools = directory();
@@ -143,7 +147,9 @@ describe('directory tool surface', () => {
         expect(destructive).toBe(true);
         expect([tool.name, metadata.httpMethod]).toEqual([
           tool.name,
-          WRITES_BY_PUT.includes(tool.name) ? 'put' : 'post',
+          WRITES_BY_PUT.includes(tool.name) ? 'put'
+          : WRITES_BY_DELETE.includes(tool.name) ? 'delete'
+          : 'post',
         ]);
       }
     }
@@ -240,13 +246,13 @@ describe('directory tool handlers', () => {
     expect(calls.map((entry) => entry.method)).toEqual(['project.list']);
   });
 
-  it('asks for a project when the connection is not pinned', async () => {
+  it("sends a call that names no project unscoped when the connection is not pinned, for the credential's default project", async () => {
     const { result, calls } = await call(toolByName(tools, 'list_agents'), {});
 
-    expect(result.isError).toBe(true);
-    expect(result.content[0]).toMatchObject({ type: 'text' });
-    expect((result.content[0] as { text: string }).text).toMatch(/project id/);
-    expect(calls).toEqual([]);
+    expect(result.isError).toBeUndefined();
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({ method: 'agent.list' });
+    expect(calls[0]!.project).toBeUndefined();
   });
 
   it('uses the pinned project without calling withOptions', async () => {

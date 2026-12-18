@@ -74,7 +74,7 @@ export const createdReplaySet = {
 
 export const modelOptions = {
   data: {
-    maxSettingCount: 6,
+    maxSettingCount: 13,
     models: [
       {
         model: 'gpt-4.1',
@@ -168,8 +168,10 @@ export const estimate = {
     promptsOnOtherModel: [],
     unpricedRecordedModels: [],
     unknownRecordedNames: [],
+    unnamedRecordedNames: [],
     recordedModels: [{ model: 'gpt-4.1', requestCount: 1840 }],
     problems: [],
+    simulationQuestions: [],
     creditBalanceUsdMicros: null,
   },
 };
@@ -309,6 +311,8 @@ export const modelMigrationResponses: Record<string, unknown> = {
   set_model_migration_spend_cap: { data: runningMigration },
   continue_model_migration: { data: runningMigration },
   finish_model_migration: { data: completedMigration },
+  answer_model_migration_question: { data: { ...completedMigration, status: 'PENDING' } },
+  clear_model_migration_answer: { data: completedMigration },
 };
 
 const choices = {
@@ -335,4 +339,12 @@ export const modelMigrationInputs: Record<string, Record<string, unknown>> = {
   set_model_migration_spend_cap: { migrationId: MIGRATION_ID, spendCapUsdMicros: 60_000_000 },
   continue_model_migration: { migrationId: MIGRATION_ID, spendCapUsdMicros: 60_000_000 },
   finish_model_migration: { migrationId: MIGRATION_ID },
+  answer_model_migration_question: {
+    migrationId: MIGRATION_ID,
+    questionId: 'handover-to-self',
+    answerId: 'refused',
+    resultVersion: 'rev-3',
+    confirmedRerunUsdMicros: 840_000,
+  },
+  clear_model_migration_answer: { migrationId: MIGRATION_ID, questionId: 'handover-to-self' },
 };
