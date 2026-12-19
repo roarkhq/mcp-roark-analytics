@@ -16,6 +16,7 @@ import {
   estimate,
   modelMigrationInputs,
   modelMigrationResponses,
+  resultNotWrittenMigration,
 } from './fixtures/model-migration';
 
 configureLogger({ level: 'fatal', pretty: false });
@@ -245,6 +246,18 @@ describe('model migration tools: what they return', () => {
       expect([name, check.valid, check.errorMessage]).toEqual([name, true, undefined]);
     },
   );
+
+  it('get_model_migration carries why a result was not written, and its output schema accepts it', async () => {
+    const body = { data: resultNotWrittenMigration };
+    const { result } = await run('get_model_migration', { migrationId: MIGRATION_ID }, { body });
+
+    expect(result.structuredContent).toMatchObject(body);
+    const { tool } = toolByName('get_model_migration');
+    const check = validator.getValidator(tool.outputSchema as Parameters<typeof validator.getValidator>[0])(
+      result.structuredContent,
+    );
+    expect(check.valid).toBe(true);
+  });
 
   it('create_replay_set adds a ready curl command and the next steps, and does not send filePath', async () => {
     const { result, seen } = await run('create_replay_set', {
@@ -525,7 +538,7 @@ describe('model migration tools: inputs refused before any request', () => {
     ['get_model_migration', { migrationId: '../replay-set' }, /migrationId must be a UUID/],
     ['get_model_migration_download', { migrationId: MIGRATION_ID, kind: '../cancel' }, /kind must be one of/],
     ['stop_model_migration', {}, /migrationId is required/],
-    ['continue_model_migration', { migrationId: MIGRATION_ID }, /spendCapUsdMicros is required/],
+    ['continue_model_migration', { migrationId: MIGRATION_ID, spendCapUsdMicros: 0 }, /spendCapUsdMicros/],
     ['list_model_migrations', { limit: 51 }, /limit .* 1 to 50/],
     ['list_model_migrations', { after: 'not-a-cursor' }, /after must be a UUID/],
     ['create_replay_set', { name: 'x.ndjson', byteCount: 250 * 1024 * 1024 + 1 }, /byteCount/],
@@ -536,6 +549,23 @@ describe('model migration tools: inputs refused before any request', () => {
     expect(result.isError).toBe(true);
     expect(text(result)).toMatch(message);
     expect(seen).toEqual([]);
+  });
+});
+
+describe('continuing a run that only writes its result again', () => {
+  it('sends no cap when none is given, and the API keeps the one it has', async () => {
+    const { result, seen } = await run('continue_model_migration', { migrationId: MIGRATION_ID });
+
+    expect(result.isError).toBeFalsy();
+    expect(seen.map(({ method, url, body }) => [method, url.pathname, body])).toEqual([
+      ['POST', `/v1/model-migration/${MIGRATION_ID}/continue`, {}],
+    ]);
+  });
+
+  it('is described: a cap is left out when run.resultOnlyFrom is set', () => {
+    const tool = toolByName('continue_model_migration').tool;
+    expect(tool.description).toMatch(/run\.resultOnlyFrom/);
+    expect(tool.inputSchema.required).toEqual(['migrationId']);
   });
 });
 
