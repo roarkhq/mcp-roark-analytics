@@ -498,15 +498,22 @@ describe('model migration tools: refusals', () => {
           'The Roark API could not be reached, or did not answer in time, so nothing came back. Try again. (CONNECTION_ERROR, no HTTP response)',
         );
       }
-      const write = await toolByName('continue_model_migration').handler({
-        reqContext: { client: unreachable(fault), project: PROJECT_ID },
-        args: modelMigrationInputs['continue_model_migration']!,
-      });
-      expect(text(write)).toMatch(
-        /The change may still have been made: read the migration with get_model_migration/,
-      );
-      expect(text(write)).toContain('(CONNECTION_ERROR, no HTTP response)');
-      expect(text(write)).not.toMatch(/^Connection error\.$/);
+      // Each write names the read that shows whether it went through.
+      for (const [name, check] of [
+        ['continue_model_migration', 'get_model_migration'],
+        ['stop_model_migration', 'get_model_migration'],
+        ['create_replay_set', 'list_replay_sets'],
+        ['submit_replay_set', 'get_replay_set'],
+        ['start_model_migration', 'list_model_migrations'],
+      ] as const) {
+        const write = await toolByName(name).handler({
+          reqContext: { client: unreachable(fault), project: PROJECT_ID },
+          args: modelMigrationInputs[name]!,
+        });
+        expect(text(write)).toBe(
+          `The Roark API could not be reached, or did not answer in time, so nothing came back. The change may still have been made: check with ${check}, then try again if it was not. (CONNECTION_ERROR, no HTTP response)`,
+        );
+      }
     }
   });
 

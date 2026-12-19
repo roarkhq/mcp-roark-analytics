@@ -114,21 +114,33 @@ const apiMessageOf = (error: APIError): string => {
  */
 const CONNECTION_ERROR = 'CONNECTION_ERROR';
 
-const CONNECTION_ERROR_TEXT: Record<Operation, string> = {
-  read: 'The Roark API could not be reached, or did not answer in time, so nothing came back. Try again.',
-  write:
-    'The Roark API could not be reached, or did not answer in time, so nothing came back. The change may still have been made: read the migration with get_model_migration, then try again if it was not.',
+const NOTHING_CAME_BACK =
+  'The Roark API could not be reached, or did not answer in time, so nothing came back.';
+
+/**
+ * The read that shows whether a write went through, for a write that get_model_migration cannot
+ * check: one that makes or changes a replay set, or starts a migration whose id the caller does not have yet.
+ */
+const WRITE_CHECKS: Record<string, string> = {
+  create_replay_set: 'list_replay_sets',
+  submit_replay_set: 'get_replay_set',
+  start_model_migration: 'list_model_migrations',
 };
+
+const connectionErrorText = (operation: Operation, name: string): string =>
+  operation === 'read' ?
+    `${NOTHING_CAME_BACK} Try again.`
+  : `${NOTHING_CAME_BACK} The change may still have been made: check with ${WRITE_CHECKS[name] ?? 'get_model_migration'}, then try again if it was not.`;
 
 /** Runs a handler and words the refusals listed above; any other error keeps the API's message. */
 const plainRefusals =
-  (operation: Operation, fn: Handler): Handler =>
+  (operation: Operation, name: string, fn: Handler): Handler =>
   async (reqContext, args) => {
     try {
       return await fn(reqContext, args);
     } catch (error) {
       if (error instanceof APIConnectionError) {
-        throw new Error(`${CONNECTION_ERROR_TEXT[operation]} (${CONNECTION_ERROR}, no HTTP response)`);
+        throw new Error(`${connectionErrorText(operation, name)} (${CONNECTION_ERROR}, no HTTP response)`);
       }
       if (error instanceof APIError) {
         const code = refusalCode(error);
@@ -424,7 +436,7 @@ const tool = (
     outputSchema,
     annotations,
     metadata,
-    plainRefusals(metadata.operation, fn),
+    plainRefusals(metadata.operation, name, fn),
   );
 
 const client = (reqContext: McpRequestContext, args: Record<string, unknown>): Roark =>
