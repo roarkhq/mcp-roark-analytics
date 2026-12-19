@@ -167,7 +167,7 @@ local stdio install stays on the code tool unless you pass `--tool-surface=direc
 The model migration tools (`src/model-migration-tools.ts`) are off unless the server is started
 with `--model-migration-tools` or `MCP_SERVER_MODEL_MIGRATION_TOOLS=true`. A query string or
 header cannot turn them on. When on, the directory surface also lists replay sets, estimates,
-and starts, follows, stops, continues and finishes model migrations. Those tools call
+and starts, follows, stops, continues and finishes model migrations, and gives links to the files a result offers. Those tools call
 `/v1/model-migration` and are refused in projects without model migrations switched on. Every
 write needs WRITE access and the `agent:update` permission, granted when the connector was signed
 in; the consent page starts from full access, which has both, and consent needs a project admin.

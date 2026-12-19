@@ -283,6 +283,15 @@ export const completedMigration = {
     comparison: null,
     levelRule: null,
     openQuestions: [],
+    downloads: [
+      {
+        kind: 'CHANGE_LIST',
+        label: 'Prompt changes',
+        description: null,
+        fileName: 'changes.md',
+        url: `https://api.roark.ai/v1/model-migration/${MIGRATION_ID}/download/CHANGE_LIST`,
+      },
+    ],
   },
 };
 
@@ -302,6 +311,13 @@ export const modelMigrationResponses: Record<string, unknown> = {
   estimate_model_migration: estimate,
   list_model_migrations: migrationList,
   get_model_migration: { data: completedMigration },
+  get_model_migration_download: {
+    data: {
+      url: 'https://roark-bundles.s3.amazonaws.com/downloads/changes.md?X-Amz-Signature=abc',
+      fileName: 'changes.md',
+      expiresAt: '2026-12-17T10:45:00.000Z',
+    },
+  },
   create_replay_set: createdReplaySet,
   submit_replay_set: { data: checkingSet },
   start_model_migration: {
@@ -327,6 +343,7 @@ export const modelMigrationInputs: Record<string, Record<string, unknown>> = {
   get_replay_set: { replaySetId: REPLAY_SET_ID },
   estimate_model_migration: choices,
   get_model_migration: { migrationId: MIGRATION_ID },
+  get_model_migration_download: { migrationId: MIGRATION_ID, kind: 'CHANGE_LIST' },
   create_replay_set: { name: 'payments-agent-december.ndjson', byteCount: 482113 },
   submit_replay_set: { replaySetId: REPLAY_SET_ID },
   start_model_migration: {
