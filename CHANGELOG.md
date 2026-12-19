@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.44.13](https://github.com/roarkhq/mcp-roark-analytics/compare/v4.44.12...v4.44.13) (2026-12-19)
+
+
+### Features
+
+* **mcp:** `get_model_migration` describes `result.downloads`, the files the result page offers, and the new `get_model_migration_download` returns a five-minute link to one of them (`GET /v1/model-migration/{migrationId}/download/{kind}`)
+
 ## [4.44.12](https://github.com/roarkhq/mcp-roark-analytics/compare/v4.44.11...v4.44.12) (2026-12-18)
 
 

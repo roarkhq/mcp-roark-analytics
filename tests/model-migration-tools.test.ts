@@ -78,6 +78,12 @@ describe('model migration tools: the request each one sends', () => {
     ['estimate_model_migration', 'POST', '/v1/model-migration/estimate', choices],
     ['get_model_migration', 'GET', `/v1/model-migration/${MIGRATION_ID}`, undefined],
     [
+      'get_model_migration_download',
+      'GET',
+      `/v1/model-migration/${MIGRATION_ID}/download/CHANGE_LIST`,
+      undefined,
+    ],
+    [
       'create_replay_set',
       'POST',
       '/v1/model-migration/replay-set',
@@ -517,6 +523,7 @@ describe('model migration tools: inputs refused before any request', () => {
     ],
     ['estimate_model_migration', { ...choices, replaySetId: 'set-1' }, /replaySetId must be a UUID/],
     ['get_model_migration', { migrationId: '../replay-set' }, /migrationId must be a UUID/],
+    ['get_model_migration_download', { migrationId: MIGRATION_ID, kind: '../cancel' }, /kind must be one of/],
     ['stop_model_migration', {}, /migrationId is required/],
     ['continue_model_migration', { migrationId: MIGRATION_ID }, /spendCapUsdMicros is required/],
     ['list_model_migrations', { limit: 51 }, /limit .* 1 to 50/],
@@ -533,6 +540,12 @@ describe('model migration tools: inputs refused before any request', () => {
 });
 
 describe('model migration tool descriptions', () => {
+  it('tell an agent where the result lists its files, and how to get a link to one', () => {
+    expect(toolByName('get_model_migration').tool.description).toMatch(/result\.downloads/);
+    expect(toolByName('get_model_migration').tool.description).toMatch(/get_model_migration_download/);
+    expect(toolByName('get_model_migration_download').tool.description).toMatch(/five minutes/);
+  });
+
   it('say what a run costs and what it needs from the customer', () => {
     const start = toolByName('start_model_migration').tool.description ?? '';
     expect(start).toMatch(/Roark credit/);
@@ -628,9 +641,9 @@ describe('model migration tools: off unless the server is started with them', ()
     ).toEqual([...ORIGINAL].sort());
   });
 
-  it('lists the fifteen when the option is true, on the directory surface only', () => {
+  it('lists the sixteen when the option is true, on the directory surface only', () => {
     const on = names({ toolSurface: 'directory', codeExecutionMode: 'local', modelMigrationTools: true });
-    expect(on).toHaveLength(ORIGINAL.length + 15);
+    expect(on).toHaveLength(ORIGINAL.length + 16);
     expect(on).toEqual(expect.arrayContaining(tools.map(({ tool }) => tool.name)));
     expect(names({ toolSurface: 'code', codeExecutionMode: 'local', modelMigrationTools: true })).toEqual([
       'execute',

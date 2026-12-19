@@ -143,6 +143,17 @@ const migrationDetail = object('A model migration with its run and its result.',
       'What only the customer can decide, each with its possible answers. Answered with answer_model_migration_question, or on the result page in the Roark app. An answer that needs new runs has rerun: its estimate, and lowUsdMicros to highUsdMicros it may cost.',
       object('One question.'),
     ),
+    downloads: array(
+      'The files the result page offers to download. get_model_migration_download gives a link to one.',
+      object('One file.', {
+        kind: string('Which file. get_model_migration_download takes it as kind.'),
+        label: string('What the page calls it.'),
+        fileName: string('The file name.'),
+        url: string(
+          'GET it with the API key that read the migration for a short-lived link to the file, as get_model_migration_download does.',
+        ),
+      }),
+    ),
   }),
   decisions: nullableObject(
     "The answers given to the result's open questions. null while there is no result.",
@@ -274,4 +285,13 @@ export const modelMigrationOutputSchemas = {
     required: ['data'],
   } satisfies OutputSchema,
   migration: single(migrationDetail),
+  downloadLink: single(
+    object('A link to one of the files a result offers.', {
+      url: string(
+        'The file. Needs no credential, and works until expiresAt: give it to the customer as it is.',
+      ),
+      fileName: string('The file name.'),
+      expiresAt: string('When the link stops working, five minutes after it was made, ISO 8601.'),
+    }),
+  ),
 };
