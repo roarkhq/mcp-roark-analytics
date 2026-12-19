@@ -824,7 +824,7 @@ export function modelMigrationTools(): McpTool[] {
     tool(
       'continue_model_migration',
       'Continue model migration',
-      'Carries on a model migration that stopped at its spending cap or time limit, was stopped, or failed, when run.canContinue is true. What it has done is kept and not paid for twice. It makes more paid calls at the model providers, so confirm the cap with the customer.' +
+      'Carries on a model migration that stopped at its spending cap or time limit, was stopped, or failed, when run.canContinue is true. What it has done is kept and not paid for twice. It makes more paid calls at the model providers, so confirm the cap with the customer. When run.resultOnlyFrom is set, it only writes the result from the answers it has: it makes no call, charges nothing and keeps its cap, so leave spendCapUsdMicros out.' +
         MONEY_NOTE +
         PERSON_NOTE +
         FLAGS_NOTE,
@@ -833,17 +833,18 @@ export function modelMigrationTools(): McpTool[] {
           project: projectProperty,
           migrationId: migrationIdProperty,
           spendCapUsdMicros: spendCapProperty(
-            'The cap to carry on with: the same as before, or higher for a migration that stopped at its cap. Refused when below what it has spent.',
+            'The cap to carry on with: the same as before, or higher for a migration that stopped at its cap. Refused when below what it has spent. Required unless run.resultOnlyFrom is set.',
           ),
         },
-        ['migrationId', 'spendCapUsdMicros'],
+        ['migrationId'],
       ),
       schemas.migration,
       writeAnnotations('Continue model migration', { openWorld: true }),
       meta('write', 'post', '/{migrationId}/continue'),
       async (reqContext, args) => {
         const id = requireUuid(args, 'migrationId');
-        const body = { spendCapUsdMicros: requireSpendCap(args) };
+        const body =
+          args['spendCapUsdMicros'] === undefined ? {} : { spendCapUsdMicros: requireSpendCap(args) };
         return client(reqContext, args).post(`${BASE}/${id}/continue`, { body });
       },
     ),
@@ -938,6 +939,7 @@ export function modelMigrationTools(): McpTool[] {
       'finish_model_migration',
       'Finish model migration',
       'Writes the result of a stopped model migration from what it has done, when run.canFinish is true, and makes no more calls, so it charges nothing. The migration ends COMPLETED; a setting that did not answer every request is shown as not run. Read it with get_model_migration until its status is COMPLETED.' +
+        ' A RUNNING migration is finished as soon as it can be: at once when the model in use has answered every request; before that, it keeps running (spending under its cap) until it has, with run.finishRequestedAt set, then writes its result, or stops as CANCELLED when no setting answered every request.' +
         WRITE_NOTE +
         FLAGS_NOTE,
       objectSchema({ project: projectProperty, migrationId: migrationIdProperty }, ['migrationId']),
