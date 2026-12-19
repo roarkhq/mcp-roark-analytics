@@ -923,6 +923,12 @@ export const sdkMethods: SdkMethod[] = [
     httpPath: '/v1/model-migration/{migrationId}',
   },
   {
+    clientCallName: 'client.modelMigration.getDownload',
+    fullyQualifiedName: 'modelMigration.getDownload',
+    httpMethod: 'get',
+    httpPath: '/v1/model-migration/{migrationId}/download/{kind}',
+  },
+  {
     clientCallName: 'client.modelMigration.listModels',
     fullyQualifiedName: 'modelMigration.listModels',
     httpMethod: 'get',
