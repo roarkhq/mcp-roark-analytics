@@ -259,6 +259,7 @@ const fuse = new Fuse(
     'client.modelMigration.estimate',
     'client.modelMigration.finish',
     'client.modelMigration.getByID',
+    'client.modelMigration.getDownload',
     'client.modelMigration.list',
     'client.modelMigration.listModels',
     'client.modelMigration.updateSpendCap',
