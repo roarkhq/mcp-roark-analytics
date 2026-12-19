@@ -148,9 +148,12 @@ const migrationDetail = object('A model migration with its run and its result.',
       object('One file.', {
         kind: string('Which file. get_model_migration_download takes it as kind.'),
         label: string('What the page calls it.'),
+        description: nullableString(
+          'What the file holds, as the page says it. null when the page says nothing.',
+        ),
         fileName: string('The file name.'),
         url: string(
-          'GET it with the API key that read the migration for a short-lived link to the file, as get_model_migration_download does.',
+          'The API route that gives a link to the file. It needs the API key, so it is not one to give the customer: get_model_migration_download returns the link to give them.',
         ),
       }),
     ),
