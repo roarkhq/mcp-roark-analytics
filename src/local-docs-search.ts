@@ -3567,6 +3567,134 @@ const EMBEDDED_METHODS: MethodEntry[] = [
     },
   },
   {
+    name: 'start',
+    endpoint: '/v1/simulation/auto-optimization',
+    httpMethod: 'post',
+    summary: 'Auto-optimize a simulation',
+    description:
+      "Runs a simulation in rounds. The first round is the whole simulation. After each round it\nconfirms what the agent got wrong, sharpens the tests within the `capabilities` it was given,\nand runs again, until a round finds nothing new, `maxRounds` is reached, or the next round would\npass `spendCapUsdMicros`. The plan you name is left as it is: the rounds run on a copy of it.\n\nName the simulation as for POST /v1/simulation/run: `planId`, `planConfigKey`, `plan` or\n`template`. Run values are not taken, so a plan whose variables have no values is refused.\n\nReturns at once, before the first round has started. Poll\nGET /v1/simulation/auto-optimization/{autoOptimizationId} until `status` is COMPLETED,\nCANCELLED or FAILED; each round's runs are listed under `rounds`. Running out of credit is not\nrefused here: the auto-optimization starts, then fails with `errorMessage` saying why.\n\nNeeds `simulation:run`, and `simulation:create` with `plan` or `template`. Send an\n`Idempotency-Key` header to retry safely.",
+    stainlessPath: '(resource) simulationAutoOptimization > (method) start',
+    qualified: 'client.simulationAutoOptimization.start',
+    response:
+      "{ data: { id: string; capabilities: 'ADD_METRICS' | 'EDIT_METRICS' | 'ADD_FLOWS' | 'EDIT_FLOWS'[]; concludedAt: string; countedTowardCapUsdMicros: number; createdAt: string; endReason: 'RESULTS_HELD' | 'ROUND_LIMIT' | 'SPEND_LIMIT' | 'BLOCKED'; errorMessage: string; maxRounds: number; questions: { id: string; answer: string; answeredAt: string; defaultOption: string; options: string[]; pausedUntil: string; text: string; wasDefault: boolean; }[]; rounds: { id: string; aim: string; conversationCount: number; estimatedCostUsdMicros: number; kind: 'OPENING' | 'FOLLOW_UP' | 'FINAL'; number: number; passedConversationCount: number; simulationRunPlanJobIds: string[]; spentUsdMicros: number; status: 'PLANNED' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'STOPPED'; summary: string; }[]; simulationRunGroupId: string; simulationRunPlanId: string; spendCapUsdMicros: number; spentUsdMicros: number; status: 'RUNNING' | 'NEEDS_INPUT' | 'COMPLETED' | 'CANCELLED' | 'FAILED'; statusLine: string; }; }",
+    markdown:
+      "## start\n\n`client.simulationAutoOptimization.start(): { data: object; }`\n\n**post** `/v1/simulation/auto-optimization`\n\nRuns a simulation in rounds. The first round is the whole simulation. After each round it\nconfirms what the agent got wrong, sharpens the tests within the `capabilities` it was given,\nand runs again, until a round finds nothing new, `maxRounds` is reached, or the next round would\npass `spendCapUsdMicros`. The plan you name is left as it is: the rounds run on a copy of it.\n\nName the simulation as for POST /v1/simulation/run: `planId`, `planConfigKey`, `plan` or\n`template`. Run values are not taken, so a plan whose variables have no values is refused.\n\nReturns at once, before the first round has started. Poll\nGET /v1/simulation/auto-optimization/{autoOptimizationId} until `status` is COMPLETED,\nCANCELLED or FAILED; each round's runs are listed under `rounds`. Running out of credit is not\nrefused here: the auto-optimization starts, then fails with `errorMessage` saying why.\n\nNeeds `simulation:run`, and `simulation:create` with `plan` or `template`. Send an\n`Idempotency-Key` header to retry safely.\n\n### Returns\n\n- `{ data: { id: string; capabilities: 'ADD_METRICS' | 'EDIT_METRICS' | 'ADD_FLOWS' | 'EDIT_FLOWS'[]; concludedAt: string; countedTowardCapUsdMicros: number; createdAt: string; endReason: 'RESULTS_HELD' | 'ROUND_LIMIT' | 'SPEND_LIMIT' | 'BLOCKED'; errorMessage: string; maxRounds: number; questions: { id: string; answer: string; answeredAt: string; defaultOption: string; options: string[]; pausedUntil: string; text: string; wasDefault: boolean; }[]; rounds: { id: string; aim: string; conversationCount: number; estimatedCostUsdMicros: number; kind: 'OPENING' | 'FOLLOW_UP' | 'FINAL'; number: number; passedConversationCount: number; simulationRunPlanJobIds: string[]; spentUsdMicros: number; status: 'PLANNED' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'STOPPED'; summary: string; }[]; simulationRunGroupId: string; simulationRunPlanId: string; spendCapUsdMicros: number; spentUsdMicros: number; status: 'RUNNING' | 'NEEDS_INPUT' | 'COMPLETED' | 'CANCELLED' | 'FAILED'; statusLine: string; }; }`\n\n  - `data: { id: string; capabilities: 'ADD_METRICS' | 'EDIT_METRICS' | 'ADD_FLOWS' | 'EDIT_FLOWS'[]; concludedAt: string; countedTowardCapUsdMicros: number; createdAt: string; endReason: 'RESULTS_HELD' | 'ROUND_LIMIT' | 'SPEND_LIMIT' | 'BLOCKED'; errorMessage: string; maxRounds: number; questions: { id: string; answer: string; answeredAt: string; defaultOption: string; options: string[]; pausedUntil: string; text: string; wasDefault: boolean; }[]; rounds: { id: string; aim: string; conversationCount: number; estimatedCostUsdMicros: number; kind: 'OPENING' | 'FOLLOW_UP' | 'FINAL'; number: number; passedConversationCount: number; simulationRunPlanJobIds: string[]; spentUsdMicros: number; status: 'PLANNED' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'STOPPED'; summary: string; }[]; simulationRunGroupId: string; simulationRunPlanId: string; spendCapUsdMicros: number; spentUsdMicros: number; status: 'RUNNING' | 'NEEDS_INPUT' | 'COMPLETED' | 'CANCELLED' | 'FAILED'; statusLine: string; }`\n\n### Example\n\n```typescript\nimport Roark from '@roarkanalytics/sdk';\n\nconst client = new Roark();\n\nconst response = await client.simulationAutoOptimization.start({\n  maxRounds: 4,\n  plan: {\n    agentEndpoints: [{ id: '182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e' }],\n    direction: 'INBOUND',\n    maxSimulationDurationSeconds: 300,\n  },\n  spendCapUsdMicros: 50000000,\n});\n\nconsole.log(response);\n```",
+    perLanguage: {
+      typescript: {
+        method: 'client.simulationAutoOptimization.start',
+        example:
+          "import Roark from '@roarkanalytics/sdk';\n\nconst client = new Roark({\n  bearerToken: process.env['ROARK_API_BEARER_TOKEN'], // This is the default and can be omitted\n});\n\nconst response = await client.simulationAutoOptimization.start({\n  maxRounds: 4,\n  plan: {\n    agentEndpoints: [{ id: '182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e' }],\n    direction: 'INBOUND',\n    maxSimulationDurationSeconds: 300,\n  },\n  spendCapUsdMicros: 50000000,\n});\n\nconsole.log(response.data);",
+      },
+      python: {
+        method: 'simulation_auto_optimization.start',
+        example:
+          'import os\nfrom roark_analytics import Roark\n\nclient = Roark(\n    bearer_token=os.environ.get("ROARK_API_BEARER_TOKEN"),  # This is the default and can be omitted\n)\nresponse = client.simulation_auto_optimization.start(\n    max_rounds=4,\n    plan={\n        "agent_endpoints": [{\n            "id": "182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e"\n        }],\n        "direction": "INBOUND",\n        "max_simulation_duration_seconds": 300,\n    },\n    spend_cap_usd_micros=50000000,\n)\nprint(response.data)',
+      },
+      http: {
+        example:
+          'curl https://api.roark.ai/v1/simulation/auto-optimization \\\n    -H \'Content-Type: application/json\' \\\n    -H "Authorization: Bearer $ROARK_API_BEARER_TOKEN" \\\n    -d \'{\n          "maxRounds": 4,\n          "plan": {\n            "agentEndpoints": [\n              {\n                "id": "182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e"\n              }\n            ],\n            "direction": "INBOUND",\n            "maxSimulationDurationSeconds": 300,\n            "callsPerSecond": 0.5,\n            "comparisonBaseline": "NONE",\n            "comparisonProperty": "BACKGROUND_NOISE",\n            "comparisonValues": [\n              "NONE",\n              {\n                "value": "OFFICE",\n                "backgroundNoiseVolume": 0.6\n              },\n              {\n                "value": "DRIVING",\n                "backgroundNoiseVolume": 0.7\n              },\n              {\n                "value": "DRIVING",\n                "backgroundNoiseVolume": 1\n              }\n            ],\n            "description": "A run plan for testing inbound calls",\n            "endCallPhrases": [\n              "goodbye"\n            ],\n            "endCallReasons": [\n              "Order has been confirmed by the agent"\n            ],\n            "enrichWithLiveConversation": false,\n            "executionMode": "PARALLEL",\n            "includeAutomaticMetrics": true,\n            "includeFlowMetrics": true,\n            "iterationCount": 1,\n            "maxConcurrentJobs": 5,\n            "maxInvalidatedRetries": 2,\n            "name": "Billing regression",\n            "noResponseRetryBackoffSeconds": 90,\n            "rampUpSeconds": 60,\n            "silenceTimeoutSeconds": 30\n          },\n          "spendCapUsdMicros": 50000000,\n          "capabilities": [\n            "ADD_METRICS",\n            "EDIT_METRICS"\n          ]\n        }\'',
+      },
+    },
+  },
+  {
+    name: 'list',
+    endpoint: '/v1/simulation/auto-optimization',
+    httpMethod: 'get',
+    summary: 'List auto-optimizations',
+    description:
+      "Returns the project's auto-optimizations, newest first, a page at a time: pass the previous page's `nextCursor` as `after` for the next one. With `simulationRunPlanJobId`, returns the one that run is a round of, or an empty list when the run is an ordinary one. Every filter given applies.",
+    stainlessPath: '(resource) simulationAutoOptimization > (method) list',
+    qualified: 'client.simulationAutoOptimization.list',
+    params: [
+      'after?: string;',
+      'limit?: number;',
+      'simulationRunPlanJobId?: string;',
+      "status?: 'RUNNING' | 'NEEDS_INPUT' | 'COMPLETED' | 'CANCELLED' | 'FAILED';",
+    ],
+    response:
+      "{ data: { id: string; capabilities: 'ADD_METRICS' | 'EDIT_METRICS' | 'ADD_FLOWS' | 'EDIT_FLOWS'[]; concludedAt: string; countedTowardCapUsdMicros: number; createdAt: string; endReason: 'RESULTS_HELD' | 'ROUND_LIMIT' | 'SPEND_LIMIT' | 'BLOCKED'; errorMessage: string; maxRounds: number; questions: { id: string; answer: string; answeredAt: string; defaultOption: string; options: string[]; pausedUntil: string; text: string; wasDefault: boolean; }[]; rounds: { id: string; aim: string; conversationCount: number; estimatedCostUsdMicros: number; kind: 'OPENING' | 'FOLLOW_UP' | 'FINAL'; number: number; passedConversationCount: number; simulationRunPlanJobIds: string[]; spentUsdMicros: number; status: 'PLANNED' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'STOPPED'; summary: string; }[]; simulationRunGroupId: string; simulationRunPlanId: string; spendCapUsdMicros: number; spentUsdMicros: number; status: 'RUNNING' | 'NEEDS_INPUT' | 'COMPLETED' | 'CANCELLED' | 'FAILED'; statusLine: string; }[]; pagination: { hasMore: boolean; nextCursor: string; total: number; }; }",
+    markdown:
+      "## list\n\n`client.simulationAutoOptimization.list(after?: string, limit?: number, simulationRunPlanJobId?: string, status?: 'RUNNING' | 'NEEDS_INPUT' | 'COMPLETED' | 'CANCELLED' | 'FAILED'): { data: object[]; pagination: object; }`\n\n**get** `/v1/simulation/auto-optimization`\n\nReturns the project's auto-optimizations, newest first, a page at a time: pass the previous page's `nextCursor` as `after` for the next one. With `simulationRunPlanJobId`, returns the one that run is a round of, or an empty list when the run is an ordinary one. Every filter given applies.\n\n### Parameters\n\n- `after?: string`\n  The `nextCursor` of the previous page, for the page after it.\n\n- `limit?: number`\n  How many to return, newest first. Default 10, max 25.\n\n- `simulationRunPlanJobId?: string`\n  Only the auto-optimization this run is a round of: one item at most, none when the run is an ordinary one.\n\n- `status?: 'RUNNING' | 'NEEDS_INPUT' | 'COMPLETED' | 'CANCELLED' | 'FAILED'`\n  Only those in this status. Applies with `simulationRunPlanJobId` too.\n\n### Returns\n\n- `{ data: { id: string; capabilities: 'ADD_METRICS' | 'EDIT_METRICS' | 'ADD_FLOWS' | 'EDIT_FLOWS'[]; concludedAt: string; countedTowardCapUsdMicros: number; createdAt: string; endReason: 'RESULTS_HELD' | 'ROUND_LIMIT' | 'SPEND_LIMIT' | 'BLOCKED'; errorMessage: string; maxRounds: number; questions: { id: string; answer: string; answeredAt: string; defaultOption: string; options: string[]; pausedUntil: string; text: string; wasDefault: boolean; }[]; rounds: { id: string; aim: string; conversationCount: number; estimatedCostUsdMicros: number; kind: 'OPENING' | 'FOLLOW_UP' | 'FINAL'; number: number; passedConversationCount: number; simulationRunPlanJobIds: string[]; spentUsdMicros: number; status: 'PLANNED' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'STOPPED'; summary: string; }[]; simulationRunGroupId: string; simulationRunPlanId: string; spendCapUsdMicros: number; spentUsdMicros: number; status: 'RUNNING' | 'NEEDS_INPUT' | 'COMPLETED' | 'CANCELLED' | 'FAILED'; statusLine: string; }[]; pagination: { hasMore: boolean; nextCursor: string; total: number; }; }`\n  A page of auto-optimizations, newest first\n\n  - `data: { id: string; capabilities: 'ADD_METRICS' | 'EDIT_METRICS' | 'ADD_FLOWS' | 'EDIT_FLOWS'[]; concludedAt: string; countedTowardCapUsdMicros: number; createdAt: string; endReason: 'RESULTS_HELD' | 'ROUND_LIMIT' | 'SPEND_LIMIT' | 'BLOCKED'; errorMessage: string; maxRounds: number; questions: { id: string; answer: string; answeredAt: string; defaultOption: string; options: string[]; pausedUntil: string; text: string; wasDefault: boolean; }[]; rounds: { id: string; aim: string; conversationCount: number; estimatedCostUsdMicros: number; kind: 'OPENING' | 'FOLLOW_UP' | 'FINAL'; number: number; passedConversationCount: number; simulationRunPlanJobIds: string[]; spentUsdMicros: number; status: 'PLANNED' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'STOPPED'; summary: string; }[]; simulationRunGroupId: string; simulationRunPlanId: string; spendCapUsdMicros: number; spentUsdMicros: number; status: 'RUNNING' | 'NEEDS_INPUT' | 'COMPLETED' | 'CANCELLED' | 'FAILED'; statusLine: string; }[]`\n  - `pagination: { hasMore: boolean; nextCursor: string; total: number; }`\n\n### Example\n\n```typescript\nimport Roark from '@roarkanalytics/sdk';\n\nconst client = new Roark();\n\nconst simulationAutoOptimizations = await client.simulationAutoOptimization.list();\n\nconsole.log(simulationAutoOptimizations);\n```",
+    perLanguage: {
+      typescript: {
+        method: 'client.simulationAutoOptimization.list',
+        example:
+          "import Roark from '@roarkanalytics/sdk';\n\nconst client = new Roark({\n  bearerToken: process.env['ROARK_API_BEARER_TOKEN'], // This is the default and can be omitted\n});\n\nconst simulationAutoOptimizations = await client.simulationAutoOptimization.list();\n\nconsole.log(simulationAutoOptimizations.data);",
+      },
+      python: {
+        method: 'simulation_auto_optimization.list',
+        example:
+          'import os\nfrom roark_analytics import Roark\n\nclient = Roark(\n    bearer_token=os.environ.get("ROARK_API_BEARER_TOKEN"),  # This is the default and can be omitted\n)\nsimulation_auto_optimizations = client.simulation_auto_optimization.list()\nprint(simulation_auto_optimizations.data)',
+      },
+      http: {
+        example:
+          'curl https://api.roark.ai/v1/simulation/auto-optimization \\\n    -H "Authorization: Bearer $ROARK_API_BEARER_TOKEN"',
+      },
+    },
+  },
+  {
+    name: 'getById',
+    endpoint: '/v1/simulation/auto-optimization/{autoOptimizationId}',
+    httpMethod: 'get',
+    summary: 'Get an auto-optimization',
+    description:
+      "Returns an auto-optimization with its rounds and the questions it asked. Poll it until `status` is COMPLETED, CANCELLED or FAILED. Read a round's results from its runs in `rounds[].simulationRunPlanJobIds`, and the final report from `simulationRunGroupId`.",
+    stainlessPath: '(resource) simulationAutoOptimization > (method) getById',
+    qualified: 'client.simulationAutoOptimization.getByID',
+    params: ['autoOptimizationId: string;'],
+    response:
+      "{ data: { id: string; capabilities: 'ADD_METRICS' | 'EDIT_METRICS' | 'ADD_FLOWS' | 'EDIT_FLOWS'[]; concludedAt: string; countedTowardCapUsdMicros: number; createdAt: string; endReason: 'RESULTS_HELD' | 'ROUND_LIMIT' | 'SPEND_LIMIT' | 'BLOCKED'; errorMessage: string; maxRounds: number; questions: { id: string; answer: string; answeredAt: string; defaultOption: string; options: string[]; pausedUntil: string; text: string; wasDefault: boolean; }[]; rounds: { id: string; aim: string; conversationCount: number; estimatedCostUsdMicros: number; kind: 'OPENING' | 'FOLLOW_UP' | 'FINAL'; number: number; passedConversationCount: number; simulationRunPlanJobIds: string[]; spentUsdMicros: number; status: 'PLANNED' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'STOPPED'; summary: string; }[]; simulationRunGroupId: string; simulationRunPlanId: string; spendCapUsdMicros: number; spentUsdMicros: number; status: 'RUNNING' | 'NEEDS_INPUT' | 'COMPLETED' | 'CANCELLED' | 'FAILED'; statusLine: string; }; }",
+    markdown:
+      "## getById\n\n`client.simulationAutoOptimization.getByID(autoOptimizationId: string): { data: object; }`\n\n**get** `/v1/simulation/auto-optimization/{autoOptimizationId}`\n\nReturns an auto-optimization with its rounds and the questions it asked. Poll it until `status` is COMPLETED, CANCELLED or FAILED. Read a round's results from its runs in `rounds[].simulationRunPlanJobIds`, and the final report from `simulationRunGroupId`.\n\n### Parameters\n\n- `autoOptimizationId: string`\n\n### Returns\n\n- `{ data: { id: string; capabilities: 'ADD_METRICS' | 'EDIT_METRICS' | 'ADD_FLOWS' | 'EDIT_FLOWS'[]; concludedAt: string; countedTowardCapUsdMicros: number; createdAt: string; endReason: 'RESULTS_HELD' | 'ROUND_LIMIT' | 'SPEND_LIMIT' | 'BLOCKED'; errorMessage: string; maxRounds: number; questions: { id: string; answer: string; answeredAt: string; defaultOption: string; options: string[]; pausedUntil: string; text: string; wasDefault: boolean; }[]; rounds: { id: string; aim: string; conversationCount: number; estimatedCostUsdMicros: number; kind: 'OPENING' | 'FOLLOW_UP' | 'FINAL'; number: number; passedConversationCount: number; simulationRunPlanJobIds: string[]; spentUsdMicros: number; status: 'PLANNED' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'STOPPED'; summary: string; }[]; simulationRunGroupId: string; simulationRunPlanId: string; spendCapUsdMicros: number; spentUsdMicros: number; status: 'RUNNING' | 'NEEDS_INPUT' | 'COMPLETED' | 'CANCELLED' | 'FAILED'; statusLine: string; }; }`\n\n  - `data: { id: string; capabilities: 'ADD_METRICS' | 'EDIT_METRICS' | 'ADD_FLOWS' | 'EDIT_FLOWS'[]; concludedAt: string; countedTowardCapUsdMicros: number; createdAt: string; endReason: 'RESULTS_HELD' | 'ROUND_LIMIT' | 'SPEND_LIMIT' | 'BLOCKED'; errorMessage: string; maxRounds: number; questions: { id: string; answer: string; answeredAt: string; defaultOption: string; options: string[]; pausedUntil: string; text: string; wasDefault: boolean; }[]; rounds: { id: string; aim: string; conversationCount: number; estimatedCostUsdMicros: number; kind: 'OPENING' | 'FOLLOW_UP' | 'FINAL'; number: number; passedConversationCount: number; simulationRunPlanJobIds: string[]; spentUsdMicros: number; status: 'PLANNED' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'STOPPED'; summary: string; }[]; simulationRunGroupId: string; simulationRunPlanId: string; spendCapUsdMicros: number; spentUsdMicros: number; status: 'RUNNING' | 'NEEDS_INPUT' | 'COMPLETED' | 'CANCELLED' | 'FAILED'; statusLine: string; }`\n\n### Example\n\n```typescript\nimport Roark from '@roarkanalytics/sdk';\n\nconst client = new Roark();\n\nconst response = await client.simulationAutoOptimization.getByID(\n  '182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e',\n);\n\nconsole.log(response);\n```",
+    perLanguage: {
+      typescript: {
+        method: 'client.simulationAutoOptimization.getByID',
+        example:
+          "import Roark from '@roarkanalytics/sdk';\n\nconst client = new Roark({\n  bearerToken: process.env['ROARK_API_BEARER_TOKEN'], // This is the default and can be omitted\n});\n\nconst response = await client.simulationAutoOptimization.getByID(\n  '182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e',\n);\n\nconsole.log(response.data);",
+      },
+      python: {
+        method: 'simulation_auto_optimization.get_by_id',
+        example:
+          'import os\nfrom roark_analytics import Roark\n\nclient = Roark(\n    bearer_token=os.environ.get("ROARK_API_BEARER_TOKEN"),  # This is the default and can be omitted\n)\nresponse = client.simulation_auto_optimization.get_by_id(\n    "182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",\n)\nprint(response.data)',
+      },
+      http: {
+        example:
+          'curl https://api.roark.ai/v1/simulation/auto-optimization/$AUTO_OPTIMIZATION_ID \\\n    -H "Authorization: Bearer $ROARK_API_BEARER_TOKEN"',
+      },
+    },
+  },
+  {
+    name: 'cancel',
+    endpoint: '/v1/simulation/auto-optimization/{autoOptimizationId}/cancel',
+    httpMethod: 'post',
+    summary: 'Cancel an auto-optimization',
+    description:
+      'Stops an auto-optimization. Its status is CANCELLED at once; the round in flight is cancelled moments later and shows STOPPED. Rounds that already finished keep their results, and a final report is still written when two or more rounds were reported. Safe to call more than once: one that has already ended is returned as it ended.',
+    stainlessPath: '(resource) simulationAutoOptimization > (method) cancel',
+    qualified: 'client.simulationAutoOptimization.cancel',
+    params: ['autoOptimizationId: string;'],
+    response:
+      "{ data: { id: string; capabilities: 'ADD_METRICS' | 'EDIT_METRICS' | 'ADD_FLOWS' | 'EDIT_FLOWS'[]; concludedAt: string; countedTowardCapUsdMicros: number; createdAt: string; endReason: 'RESULTS_HELD' | 'ROUND_LIMIT' | 'SPEND_LIMIT' | 'BLOCKED'; errorMessage: string; maxRounds: number; questions: { id: string; answer: string; answeredAt: string; defaultOption: string; options: string[]; pausedUntil: string; text: string; wasDefault: boolean; }[]; rounds: { id: string; aim: string; conversationCount: number; estimatedCostUsdMicros: number; kind: 'OPENING' | 'FOLLOW_UP' | 'FINAL'; number: number; passedConversationCount: number; simulationRunPlanJobIds: string[]; spentUsdMicros: number; status: 'PLANNED' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'STOPPED'; summary: string; }[]; simulationRunGroupId: string; simulationRunPlanId: string; spendCapUsdMicros: number; spentUsdMicros: number; status: 'RUNNING' | 'NEEDS_INPUT' | 'COMPLETED' | 'CANCELLED' | 'FAILED'; statusLine: string; }; }",
+    markdown:
+      "## cancel\n\n`client.simulationAutoOptimization.cancel(autoOptimizationId: string): { data: object; }`\n\n**post** `/v1/simulation/auto-optimization/{autoOptimizationId}/cancel`\n\nStops an auto-optimization. Its status is CANCELLED at once; the round in flight is cancelled moments later and shows STOPPED. Rounds that already finished keep their results, and a final report is still written when two or more rounds were reported. Safe to call more than once: one that has already ended is returned as it ended.\n\n### Parameters\n\n- `autoOptimizationId: string`\n\n### Returns\n\n- `{ data: { id: string; capabilities: 'ADD_METRICS' | 'EDIT_METRICS' | 'ADD_FLOWS' | 'EDIT_FLOWS'[]; concludedAt: string; countedTowardCapUsdMicros: number; createdAt: string; endReason: 'RESULTS_HELD' | 'ROUND_LIMIT' | 'SPEND_LIMIT' | 'BLOCKED'; errorMessage: string; maxRounds: number; questions: { id: string; answer: string; answeredAt: string; defaultOption: string; options: string[]; pausedUntil: string; text: string; wasDefault: boolean; }[]; rounds: { id: string; aim: string; conversationCount: number; estimatedCostUsdMicros: number; kind: 'OPENING' | 'FOLLOW_UP' | 'FINAL'; number: number; passedConversationCount: number; simulationRunPlanJobIds: string[]; spentUsdMicros: number; status: 'PLANNED' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'STOPPED'; summary: string; }[]; simulationRunGroupId: string; simulationRunPlanId: string; spendCapUsdMicros: number; spentUsdMicros: number; status: 'RUNNING' | 'NEEDS_INPUT' | 'COMPLETED' | 'CANCELLED' | 'FAILED'; statusLine: string; }; }`\n\n  - `data: { id: string; capabilities: 'ADD_METRICS' | 'EDIT_METRICS' | 'ADD_FLOWS' | 'EDIT_FLOWS'[]; concludedAt: string; countedTowardCapUsdMicros: number; createdAt: string; endReason: 'RESULTS_HELD' | 'ROUND_LIMIT' | 'SPEND_LIMIT' | 'BLOCKED'; errorMessage: string; maxRounds: number; questions: { id: string; answer: string; answeredAt: string; defaultOption: string; options: string[]; pausedUntil: string; text: string; wasDefault: boolean; }[]; rounds: { id: string; aim: string; conversationCount: number; estimatedCostUsdMicros: number; kind: 'OPENING' | 'FOLLOW_UP' | 'FINAL'; number: number; passedConversationCount: number; simulationRunPlanJobIds: string[]; spentUsdMicros: number; status: 'PLANNED' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'STOPPED'; summary: string; }[]; simulationRunGroupId: string; simulationRunPlanId: string; spendCapUsdMicros: number; spentUsdMicros: number; status: 'RUNNING' | 'NEEDS_INPUT' | 'COMPLETED' | 'CANCELLED' | 'FAILED'; statusLine: string; }`\n\n### Example\n\n```typescript\nimport Roark from '@roarkanalytics/sdk';\n\nconst client = new Roark();\n\nconst response = await client.simulationAutoOptimization.cancel(\n  '182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e',\n);\n\nconsole.log(response);\n```",
+    perLanguage: {
+      typescript: {
+        method: 'client.simulationAutoOptimization.cancel',
+        example:
+          "import Roark from '@roarkanalytics/sdk';\n\nconst client = new Roark({\n  bearerToken: process.env['ROARK_API_BEARER_TOKEN'], // This is the default and can be omitted\n});\n\nconst response = await client.simulationAutoOptimization.cancel(\n  '182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e',\n);\n\nconsole.log(response.data);",
+      },
+      python: {
+        method: 'simulation_auto_optimization.cancel',
+        example:
+          'import os\nfrom roark_analytics import Roark\n\nclient = Roark(\n    bearer_token=os.environ.get("ROARK_API_BEARER_TOKEN"),  # This is the default and can be omitted\n)\nresponse = client.simulation_auto_optimization.cancel(\n    "182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",\n)\nprint(response.data)',
+      },
+      http: {
+        example:
+          'curl https://api.roark.ai/v1/simulation/auto-optimization/$AUTO_OPTIMIZATION_ID/cancel \\\n    -H "Authorization: Bearer $ROARK_API_BEARER_TOKEN"',
+      },
+    },
+  },
+  {
     name: 'list',
     endpoint: '/v1/persona',
     httpMethod: 'get',

@@ -647,6 +647,30 @@ export const sdkMethods: SdkMethod[] = [
     httpPath: '/v1/simulation/plan/{planId}/job',
   },
   {
+    clientCallName: 'client.simulationAutoOptimization.list',
+    fullyQualifiedName: 'simulationAutoOptimization.list',
+    httpMethod: 'get',
+    httpPath: '/v1/simulation/auto-optimization',
+  },
+  {
+    clientCallName: 'client.simulationAutoOptimization.cancel',
+    fullyQualifiedName: 'simulationAutoOptimization.cancel',
+    httpMethod: 'post',
+    httpPath: '/v1/simulation/auto-optimization/{autoOptimizationId}/cancel',
+  },
+  {
+    clientCallName: 'client.simulationAutoOptimization.getByID',
+    fullyQualifiedName: 'simulationAutoOptimization.getByID',
+    httpMethod: 'get',
+    httpPath: '/v1/simulation/auto-optimization/{autoOptimizationId}',
+  },
+  {
+    clientCallName: 'client.simulationAutoOptimization.start',
+    fullyQualifiedName: 'simulationAutoOptimization.start',
+    httpMethod: 'post',
+    httpPath: '/v1/simulation/auto-optimization',
+  },
+  {
     clientCallName: 'client.simulationPersona.create',
     fullyQualifiedName: 'simulationPersona.create',
     httpMethod: 'post',
