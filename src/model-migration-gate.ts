@@ -2,7 +2,7 @@
 //
 // The tools are on for the server (`--model-migration-tools`), but customer-api refuses every
 // /v1/model-migration route unless the project has both model migration switches. Listing them to
-// everyone would offer most customers fifteen tools that only answer 403. So in remote OAuth mode
+// everyone would offer most customers sixteen tools that only answer 403. So in remote OAuth mode
 // the server asks customer-api first, through the list it already serves: GET /v1/projects reports
 // `modelMigrationsAvailable` per project (app-roark-analytics, the projects route), read with the
 // same rule the routes use.

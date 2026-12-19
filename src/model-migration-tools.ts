@@ -42,6 +42,8 @@ const MAX_CANDIDATES = 13;
 /** The API's limit on namedModels. */
 const MAX_NAMED_MODELS = 50;
 const SIMULATION_ANSWERS = ['YES', 'NO'] as const;
+/** The files a result can offer, as result.downloads names them. */
+const DOWNLOAD_KINDS = ['PROMPTS', 'CHANGE_LIST', 'RERUN_KIT', 'TRANSCRIPTS'] as const;
 const MAX_LIST_LIMIT = 50;
 /** The API's own limits: a whole number of millionths of a dollar above zero, at most $10,000. */
 const MAX_SPEND_CAP_USD_MICROS = 10_000_000_000;
@@ -619,13 +621,38 @@ export function modelMigrationTools(): McpTool[] {
     tool(
       'get_model_migration',
       'Get model migration',
-      'Returns one model migration in a Roark project. While status is PENDING or RUNNING, run says where it is: its stage, calls started and ended per stage and per model, and what it has spent against spendCapUsdMicros; ask again every minute or so until it ends. Once COMPLETED, result has the verdict, each part of the pipeline with its figures, and the open questions only the customer can answer, with answer_model_migration_question or in the Roark app; decisions has the answers given and the verdict they make, and run.answerRerunAnswers the answers whose re-run a confirmed cost starts now. After a re-run an answer started, the migration is COMPLETED again whether or not its result was kept: a new result.resultVersion means it was; an answer whose rerun.notKeptReason is set means it was not, and the earlier result stands. A run that stopped at its cap or time limit, was stopped, or failed can be continued when run.canContinue is true, or finished with what it has when run.canFinish is true. An imported result has run null.' +
+      'Returns one model migration in a Roark project. While status is PENDING or RUNNING, run says where it is: its stage, calls started and ended per stage and per model, and what it has spent against spendCapUsdMicros; ask again every minute or so until it ends. Once COMPLETED, result has the verdict, each part of the pipeline with its figures, and the open questions only the customer can answer, with answer_model_migration_question or in the Roark app; decisions has the answers given and the verdict they make, and run.answerRerunAnswers the answers whose re-run a confirmed cost starts now. result.downloads lists the files the result page offers; get_model_migration_download gives a link to one. After a re-run an answer started, the migration is COMPLETED again whether or not its result was kept: a new result.resultVersion means it was; an answer whose rerun.notKeptReason is set means it was not, and the earlier result stands. A run that stopped at its cap or time limit, was stopped, or failed can be continued when run.canContinue is true, or finished with what it has when run.canFinish is true. An imported result has run null.' +
         FLAGS_NOTE,
       objectSchema({ project: projectProperty, migrationId: migrationIdProperty }, ['migrationId']),
       schemas.migration,
       readAnnotations('Get model migration'),
       meta('read', 'get', '/{migrationId}'),
       async (reqContext, args) => client(reqContext, args).get(`${BASE}/${requireUuid(args, 'migrationId')}`),
+    ),
+    tool(
+      'get_model_migration_download',
+      'Get model migration download',
+      'Returns a link to one of the files a model migration result offers, as get_model_migration lists them in result.downloads: the rewritten prompts (PROMPTS), the list of prompt changes (CHANGE_LIST), the kit to run it again (RERUN_KIT), or the simulated conversations (TRANSCRIPTS). The link needs no credential and works for five minutes, so ask for it when the customer wants the file, and give it to them as it is.' +
+        FLAGS_NOTE,
+      objectSchema(
+        {
+          project: projectProperty,
+          migrationId: migrationIdProperty,
+          kind: {
+            type: 'string',
+            enum: [...DOWNLOAD_KINDS],
+            description: "The file's kind in result.downloads.",
+          },
+        },
+        ['migrationId', 'kind'],
+      ),
+      schemas.downloadLink,
+      readAnnotations('Get model migration download'),
+      meta('read', 'get', '/{migrationId}/download/{kind}'),
+      async (reqContext, args) =>
+        client(reqContext, args).get(
+          `${BASE}/${requireUuid(args, 'migrationId')}/download/${requireEnum(args, 'kind', DOWNLOAD_KINDS)}`,
+        ),
     ),
     tool(
       'create_replay_set',

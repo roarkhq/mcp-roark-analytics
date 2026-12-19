@@ -93,6 +93,7 @@ const READS = [
   'estimate_model_migration',
   'list_model_migrations',
   'get_model_migration',
+  'get_model_migration_download',
 ];
 
 const WRITES = [
