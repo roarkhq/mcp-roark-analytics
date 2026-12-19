@@ -65,7 +65,7 @@ const replaySet = object('A set of recorded requests and what the check of its f
   submittedAt: nullableString('When the file was submitted, ISO 8601.'),
   checkedAt: nullableString('When the check ended, ISO 8601.'),
   checkOutOfDate: boolean(
-    'A READY set checked by an earlier version of the check: what it found may differ from what the check finds today. An estimate or a start checks it again from the same file while that file is kept (the set is then CHECKING for a minute or so). Once the file is gone, upload it again for a current check.',
+    'A READY set checked by an earlier version of the check: what it found may differ from what the check finds today. An estimate or a start checks it again from the same file while that file is kept and no migration has used it (the set is then CHECKING for a minute or so). Otherwise, upload it again for a current check.',
   ),
 });
 
@@ -280,7 +280,7 @@ export const modelMigrationOutputSchemas = {
         "The organization's spendable credit. null when this credential cannot read billing: a key with billing:read, or one that acts as a person who may read billing in the app (a personal key, or this connector's when that person signed it in), can.",
       ),
       replaySetCheckOutOfDate: boolean(
-        'The set was checked by an earlier version of the check and could not be checked again: what this estimate counts may be out of date. Upload the file again for a current check.',
+        'The set was checked by an earlier version of the check and could not be checked again: its file is gone, or a migration has used it. What this estimate counts may be out of date. Upload the file again for a current check.',
       ),
     }),
     {
