@@ -15,7 +15,7 @@
 // these tools whatever the flags and the consent, so each of those refusals is turned into a
 // sentence an agent can pass on, rather than a bare 403.
 
-import { APIError, type Roark } from '@roarkanalytics/sdk';
+import { APIConnectionError, APIError, type Roark } from '@roarkanalytics/sdk';
 import { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { McpRequestContext, McpTool, Metadata } from './types';
 import {
@@ -108,6 +108,18 @@ const apiMessageOf = (error: APIError): string => {
   return isRecord(body) && typeof body['message'] === 'string' ? ` The API said: ${body['message']}` : '';
 };
 
+/**
+ * No answer came back from the API, after the SDK's own retries: it could not be reached, or did
+ * not answer in time. Said with a code, as a refusal is, never as the SDK's bare text.
+ */
+const CONNECTION_ERROR = 'CONNECTION_ERROR';
+
+const CONNECTION_ERROR_TEXT: Record<Operation, string> = {
+  read: 'The Roark API could not be reached, or did not answer in time, so nothing came back. Try again.',
+  write:
+    'The Roark API could not be reached, or did not answer in time, so nothing came back. The change may still have been made: read the migration with get_model_migration, then try again if it was not.',
+};
+
 /** Runs a handler and words the refusals listed above; any other error keeps the API's message. */
 const plainRefusals =
   (operation: Operation, fn: Handler): Handler =>
@@ -115,6 +127,9 @@ const plainRefusals =
     try {
       return await fn(reqContext, args);
     } catch (error) {
+      if (error instanceof APIConnectionError) {
+        throw new Error(`${CONNECTION_ERROR_TEXT[operation]} (${CONNECTION_ERROR}, no HTTP response)`);
+      }
       if (error instanceof APIError) {
         const code = refusalCode(error);
         if (code === INSUFFICIENT_PERMISSIONS) {
