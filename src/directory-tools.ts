@@ -8,7 +8,7 @@
 //
 // The local code-execution server stays on `execute`. This file is not generated.
 
-import { APIError, type Roark } from '@roarkanalytics/sdk';
+import { APIConnectionError, APIError, type Roark } from '@roarkanalytics/sdk';
 import { Tool } from '@modelcontextprotocol/sdk/types.js';
 import {
   McpRequestContext,
@@ -157,6 +157,81 @@ export class ToolInputError extends Error {
     this.name = 'ToolInputError';
   }
 }
+
+/** A failure a tool words itself, with the code and HTTP status it came from. */
+export class ToolError extends Error {
+  readonly code: string;
+  readonly status: number | null;
+  readonly details: Record<string, unknown> | undefined;
+  constructor(
+    message: string,
+    {
+      code,
+      status,
+      details,
+    }: { code: string; status: number | null; details?: Record<string, unknown> | undefined },
+  ) {
+    super(message);
+    this.name = 'ToolError';
+    this.code = code;
+    this.status = status;
+    this.details = details;
+  }
+}
+
+/**
+ * What every tool answers when it fails: one JSON object, so a client that parses every answer
+ * can parse this one too. `message` is the plain words to pass on. `code` is the API's, or
+ * `invalid_input` for an input refused before any request, `CONNECTION_ERROR` when no answer came
+ * back, `unexpected_response` for an answer that is not an object, and `error` for anything else.
+ * `status` is the HTTP status, null when there was none.
+ */
+export type ToolErrorBody = {
+  error: {
+    code: string;
+    status: number | null;
+    message: string;
+    /** From Retry-After: how long to wait before trying again. */
+    retryAfterSeconds?: number;
+    /** What the API names to act on, when it sends any. */
+    details?: Record<string, unknown>;
+  };
+};
+
+const errorResult = (error: ToolErrorBody['error']): ToolCallResult =>
+  asErrorResult(JSON.stringify({ error }));
+
+const retryAfterOf = (error: APIError): number | undefined => {
+  const seconds = Number(error.headers?.get('retry-after') ?? NaN);
+  return Number.isFinite(seconds) && seconds > 0 ? seconds : undefined;
+};
+
+/** The error body every tool answers with, whatever was thrown. */
+export const toolErrorOf = (error: unknown): ToolErrorBody['error'] => {
+  if (error instanceof ToolError) {
+    return omitUndefined({
+      code: error.code,
+      status: error.status,
+      message: error.message,
+      details: error.details,
+    }) as ToolErrorBody['error'];
+  }
+  if (error instanceof ToolInputError) return { code: 'invalid_input', status: null, message: error.message };
+  if (error instanceof APIConnectionError) {
+    return { code: 'CONNECTION_ERROR', status: null, message: error.message };
+  }
+  if (error instanceof APIError) {
+    const body = isRecord(error.error) ? error.error : {};
+    return omitUndefined({
+      code: typeof body['code'] === 'string' ? body['code'] : 'error',
+      status: error.status ?? null,
+      message: typeof body['message'] === 'string' ? body['message'] : error.message,
+      retryAfterSeconds: retryAfterOf(error),
+      details: isRecord(body['details']) ? body['details'] : undefined,
+    }) as ToolErrorBody['error'];
+  }
+  return { code: 'error', status: null, message: error instanceof Error ? error.message : String(error) };
+};
 
 // Every tool talks only to the Roark API, so openWorldHint is false, except
 // run_simulation, which places phone calls to the agent under test, and the start,
@@ -444,14 +519,15 @@ const callApi = async (fn: () => Promise<unknown>): Promise<ToolCallResult> => {
     // A tool with an outputSchema must return structuredContent, which is an object. The API
     // always answers with { data, ... }; anything else is reported rather than sent unstructured.
     if (!isRecord(result)) {
-      return asErrorResult(`Unexpected response from the Roark API: ${JSON.stringify(result) ?? 'empty'}`);
+      return errorResult({
+        code: 'unexpected_response',
+        status: null,
+        message: `Unexpected response from the Roark API: ${JSON.stringify(result) ?? 'empty'}`,
+      });
     }
     return { ...asTextContentResult(result), structuredContent: result };
   } catch (error) {
-    if (error instanceof ToolInputError || error instanceof APIError || error instanceof Error) {
-      return asErrorResult(error.message);
-    }
-    return asErrorResult(String(error));
+    return errorResult(toolErrorOf(error));
   }
 };
 
