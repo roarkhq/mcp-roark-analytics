@@ -353,6 +353,10 @@ describe('directory tool output schemas', () => {
 
     expect(result.isError).toBe(true);
     expect(result.structuredContent).toBeUndefined();
+    // Every error answer is one JSON object with the plain words inside.
+    const { error } = JSON.parse((result.content[0] as { text: string }).text);
+    expect(error).toMatchObject({ code: 'invalid_input', status: null });
+    expect(error.message).toMatch(/callId/);
   });
 
   it.each([[[]], [null], [undefined], ['ok']])(
@@ -365,7 +369,9 @@ describe('directory tool output schemas', () => {
 
       expect(result.isError).toBe(true);
       expect(result.structuredContent).toBeUndefined();
-      expect((result.content[0] as { text: string }).text).toMatch(/Unexpected response from the Roark API/);
+      const { error } = JSON.parse((result.content[0] as { text: string }).text);
+      expect(error).toMatchObject({ code: 'unexpected_response', status: null });
+      expect(error.message).toMatch(/Unexpected response from the Roark API/);
     },
   );
 });
