@@ -9,6 +9,10 @@
 * **mcp:** `finish_model_migration` describes finishing a running migration: it finishes as soon as the model in use has answered every request, with `run.finishRequestedAt` set meanwhile
 * **mcp:** `get_model_migration` describes `run.failure.resultCause`, `run.finishRequestedAt`, `run.resultOnlyFrom`, each stop's `promptKey` and the scenario drops in `run.stageResults`; replay sets and estimates say when a set was checked by an earlier version of the check
 
+### Bug Fixes
+
+* **model-migration:** a connection error or timeout returns a coded error, `CONNECTION_ERROR`, that says to try again, and on a write names the read that checks whether the change was made (backport of #511)
+
 ## [4.44.13](https://github.com/roarkhq/mcp-roark-analytics/compare/v4.44.12...v4.44.13) (2026-12-19)
 
 
