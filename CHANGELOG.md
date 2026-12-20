@@ -5,10 +5,11 @@
 
 ### Features
 
-* **mcp:** every tool answers an error as one JSON object, `{ "error": { "code", "status", "message" } }`, with `retryAfterSeconds` and `details` when the API sends them; the plain words stay in `message`
+* **mcp:** every directory tool answers an error as one JSON object, `{ "error": { "code", "status", "message" } }`, with `retryAfterSeconds` and `details` when the API sends them; the plain words stay in `message`. So does a tool call when the client cannot be made (`client_init_failed`)
 * **mcp:** an unexpected error from the API (`internal`, HTTP 500) says it is on Roark's side and, on a write, which read shows whether the change was made
+* **mcp:** a write answered by another server error, such as a gateway's 502 or 504, says it is not known whether it was done and which read shows it
 * **mcp:** `estimate_model_migration` and `start_model_migration` take `platformAnswers.handoverToSelf`
-* **mcp:** `estimate_model_migration` describes `creditNotShownReason`; `get_model_migration` describes `estimatedSpentUsdMicros`, `result.phase` and `result.evidence`
+* **mcp:** `estimate_model_migration` describes `creditNotShownReason`; `get_model_migration` describes `estimatedSpentUsdMicros` (every call charged at a guess), `result.phase` and `result.evidence`
 
 ## [4.44.14](https://github.com/roarkhq/mcp-roark-analytics/compare/v4.44.13...v4.44.14) (2026-12-20)
 

@@ -591,6 +591,48 @@ describe('model migration tools: refusals', () => {
       /check with list_replay_sets, then try again if it was not/,
     );
   });
+
+  it('says on a write cut by a gateway error where to check whether it went through', async () => {
+    const timedOut = { status: 504, body: { message: 'Endpoint request timed out' } };
+    const start = await run(
+      'start_model_migration',
+      modelMigrationInputs['start_model_migration']!,
+      timedOut,
+    );
+    expect(errorOf(start.result)).toEqual({
+      code: 'error',
+      status: 504,
+      message:
+        'The Roark API answered with status 504, so it is not known whether the request was done. The change may still have been made: check with list_model_migrations, then try again if it was not. The API said: Endpoint request timed out',
+    });
+    const cap = await run(
+      'set_model_migration_spend_cap',
+      modelMigrationInputs['set_model_migration_spend_cap']!,
+      { status: 502, body: 'Bad Gateway' },
+    );
+    expect(errorOf(cap.result)).toMatchObject({ code: 'error', status: 502 });
+    expect(errorOf(cap.result).message).toMatch(
+      /check with get_model_migration, then try again if it was not\.$/,
+    );
+    // A read answers as the API did, and a 503 on a write keeps the API's words and wait.
+    const read = await run('get_model_migration', modelMigrationInputs['get_model_migration']!, timedOut);
+    expect(errorOf(read.result)).toEqual({
+      code: 'error',
+      status: 504,
+      message: 'Endpoint request timed out',
+    });
+    const busy = await run('continue_model_migration', modelMigrationInputs['continue_model_migration']!, {
+      status: 503,
+      headers: { 'retry-after': '5' },
+      body: { code: 'service_unavailable', message: 'Try again in 5 seconds.' },
+    });
+    expect(errorOf(busy.result)).toEqual({
+      code: 'service_unavailable',
+      status: 503,
+      message: 'Try again in 5 seconds.',
+      retryAfterSeconds: 5,
+    });
+  });
 });
 
 describe('model migration tools: inputs refused before any request', () => {

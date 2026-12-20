@@ -144,6 +144,15 @@ const INTERNAL = 'internal';
 const internalErrorText = (operation: Operation, name: string): string =>
   `Roark hit an unexpected error on its side, and the API names no cause for it. ${tryAgainText(operation, name)} If it keeps happening, tell Roark.`;
 
+/**
+ * A write answered by another server error, such as a gateway's 502 or 504: the request may have
+ * been done before it was cut, so it says where to check. A 503 the API sends is said as it is.
+ */
+const SERVICE_UNAVAILABLE = 'service_unavailable';
+
+const writeServerErrorText = (status: number, name: string, error: APIError): string =>
+  `The Roark API answered with status ${status}, so it is not known whether the request was done. ${tryAgainText('write', name)}${apiMessageOf(error)}`;
+
 /** Runs a handler and words the refusals listed above; any other error keeps the API's message. */
 const plainRefusals =
   (operation: Operation, name: string, fn: Handler): Handler =>
@@ -168,6 +177,13 @@ const plainRefusals =
         }
         const plain = code ? PLAIN_REFUSALS[code] : undefined;
         if (code && plain) throw new ToolError(plain, { code, status, details: detailsOf(error) });
+        if (operation === 'write' && status !== null && status >= 500 && code !== SERVICE_UNAVAILABLE) {
+          throw new ToolError(writeServerErrorText(status, name, error), {
+            code: code ?? 'error',
+            status,
+            details: detailsOf(error),
+          });
+        }
       }
       throw error;
     }

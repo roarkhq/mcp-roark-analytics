@@ -94,7 +94,7 @@ const callCounts = {
   failedCallCount: number('Calls that still had an error after their retries.'),
   spentUsdMicros: usd('What these calls cost.'),
   estimatedSpentUsdMicros: usd(
-    'Not an estimate of the spend: the part of spentUsdMicros charged at a guess, for calls whose answer broke off before its size was known, each at the most it could have cost. 0 when every call reported its cost.',
+    'Not an estimate of the spend: the part of spentUsdMicros charged at a guess, for calls whose cost was not reported (the answer broke off or went silent, or came back without usage or a price), each at the most it could have cost. 0 when every call reported its cost.',
   ),
 };
 
@@ -108,7 +108,7 @@ const migrationDetail = object('A model migration with its run and its result.',
       spendCapUsdMicros: nullableUsd('The cap. The run stops at it with what it has.'),
       spentUsdMicros: usd('What the run has cost so far.'),
       estimatedSpentUsdMicros: usd(
-        'Not an estimate of the spend: the part of spentUsdMicros charged at a guess, for calls whose answer broke off before its size was known, each at the most it could have cost. 0 when every call reported its cost.',
+        'Not an estimate of the spend: the part of spentUsdMicros charged at a guess, for calls whose cost was not reported (the answer broke off or went silent, or came back without usage or a price), each at the most it could have cost. 0 when every call reported its cost.',
       ),
       estimateAtStart: nullableObject('The totals of the estimate the run was started on.'),
       canContinue: boolean('Whether continue_model_migration carries the run on.'),
