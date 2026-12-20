@@ -1,5 +1,15 @@
 # Changelog
 
+## [4.44.15](https://github.com/roarkhq/mcp-roark-analytics/compare/v4.44.14...v4.44.15) (2026-12-20)
+
+
+### Features
+
+* **mcp:** every tool answers an error as one JSON object, `{ "error": { "code", "status", "message" } }`, with `retryAfterSeconds` and `details` when the API sends them; the plain words stay in `message`
+* **mcp:** an unexpected error from the API (`internal`, HTTP 500) says it is on Roark's side and, on a write, which read shows whether the change was made
+* **mcp:** `estimate_model_migration` and `start_model_migration` take `platformAnswers.handoverToSelf`
+* **mcp:** `estimate_model_migration` describes `creditNotShownReason`; `get_model_migration` describes `estimatedSpentUsdMicros`, `result.phase` and `result.evidence`
+
 ## [4.44.14](https://github.com/roarkhq/mcp-roark-analytics/compare/v4.44.13...v4.44.14) (2026-12-20)
 
 
