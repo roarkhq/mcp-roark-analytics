@@ -1,5 +1,12 @@
 # Changelog
 
+## [6.92.0](https://github.com/roarkhq/mcp-roark-analytics/compare/v6.91.0...v6.92.0) (2026-12-20)
+
+
+### Features
+
+* **mcp:** continue without a cap, finish a running migration, and why a result was not written ([#513](https://github.com/roarkhq/mcp-roark-analytics/issues/513)) ([1d6e10a](https://github.com/roarkhq/mcp-roark-analytics/commit/1d6e10a49158505147e2502ce4c2c26c29d87954))
+
 ## [6.91.0](https://github.com/roarkhq/mcp-roark-analytics/compare/v6.90.2...v6.91.0) (2026-12-20)
 
 
