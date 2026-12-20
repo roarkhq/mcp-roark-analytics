@@ -277,7 +277,7 @@ export const modelMigrationOutputSchemas = {
         }),
       ),
       creditBalanceUsdMicros: nullableUsd(
-        "The organization's spendable credit. null when this credential cannot read billing: a key with billing:read, or one that acts as a person who may read billing in the app (a personal key, or this connector's when that person signed it in), can.",
+        "The organization's spendable credit. null for a key without billing:read, the permission GET /v1/usage needs too.",
       ),
       replaySetCheckOutOfDate: boolean(
         'The set was checked by an earlier version of the check and could not be checked again: its file is gone, or a migration has used it. What this estimate counts may be out of date. Upload the file again for a current check.',
