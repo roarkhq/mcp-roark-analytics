@@ -473,6 +473,50 @@ describe('model migration tools: refusals', () => {
     expect(text(result)).toContain(`"migrationId":"${MIGRATION_ID}"`);
   });
 
+  it('answers a connection error or a timeout with its code and says to try again, never the bare SDK text', async () => {
+    const unreachable = (fault: () => Error) =>
+      new Roark({
+        bearerToken: 'test-token',
+        maxRetries: 0,
+        project: PROJECT_ID,
+        fetch: async () => {
+          throw fault();
+        },
+      });
+    const faults: [string, () => Error][] = [
+      ['connection', () => new TypeError('fetch failed')],
+      ['timeout', () => Object.assign(new Error('The operation was aborted.'), { name: 'AbortError' })],
+    ];
+    for (const [, fault] of faults) {
+      for (const name of ['get_model_migration', 'list_model_migrations']) {
+        const result = await toolByName(name).handler({
+          reqContext: { client: unreachable(fault), project: PROJECT_ID },
+          args: modelMigrationInputs[name] ?? {},
+        });
+        expect(result.isError).toBe(true);
+        expect(text(result)).toBe(
+          'The Roark API could not be reached, or did not answer in time, so nothing came back. Try again. (CONNECTION_ERROR, no HTTP response)',
+        );
+      }
+      // Each write names the read that shows whether it went through.
+      for (const [name, check] of [
+        ['continue_model_migration', 'get_model_migration'],
+        ['stop_model_migration', 'get_model_migration'],
+        ['create_replay_set', 'list_replay_sets'],
+        ['submit_replay_set', 'get_replay_set'],
+        ['start_model_migration', 'list_model_migrations'],
+      ] as const) {
+        const write = await toolByName(name).handler({
+          reqContext: { client: unreachable(fault), project: PROJECT_ID },
+          args: modelMigrationInputs[name]!,
+        });
+        expect(text(write)).toBe(
+          `The Roark API could not be reached, or did not answer in time, so nothing came back. The change may still have been made: check with ${check}, then try again if it was not. (CONNECTION_ERROR, no HTTP response)`,
+        );
+      }
+    }
+  });
+
   it("keeps the API's message for a refusal it has no plain words for", async () => {
     const { result } = await run('finish_model_migration', modelMigrationInputs['finish_model_migration']!, {
       status: 409,
