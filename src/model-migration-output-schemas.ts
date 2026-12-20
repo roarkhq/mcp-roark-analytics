@@ -93,6 +93,9 @@ const callCounts = {
   endedCallCount: number('Calls that have ended, answered or not.'),
   failedCallCount: number('Calls that still had an error after their retries.'),
   spentUsdMicros: usd('What these calls cost.'),
+  estimatedSpentUsdMicros: usd(
+    'Not an estimate of the spend: the part of spentUsdMicros charged at a guess, for calls whose cost was not reported (the answer broke off or went silent, or came back without usage or a price), each at the most it could have cost. 0 when every call reported its cost.',
+  ),
 };
 
 const migrationDetail = object('A model migration with its run and its result.', {
@@ -104,6 +107,9 @@ const migrationDetail = object('A model migration with its run and its result.',
       replaySetId: nullableString('The replay set the run replays.'),
       spendCapUsdMicros: nullableUsd('The cap. The run stops at it with what it has.'),
       spentUsdMicros: usd('What the run has cost so far.'),
+      estimatedSpentUsdMicros: usd(
+        'Not an estimate of the spend: the part of spentUsdMicros charged at a guess, for calls whose cost was not reported (the answer broke off or went silent, or came back without usage or a price), each at the most it could have cost. 0 when every call reported its cost.',
+      ),
       estimateAtStart: nullableObject('The totals of the estimate the run was started on.'),
       canContinue: boolean('Whether continue_model_migration carries the run on.'),
       canFinish: boolean(
@@ -165,6 +171,12 @@ const migrationDetail = object('A model migration with its run and its result.',
     },
   ),
   result: nullableObject('The result. null while there is none.', {
+    phase: string(
+      'MEASURED: the settings were compared as they are. REWRITTEN: prompt changes were also written and tested, and at least one was kept. Roark tries them on every run of a project where they are on, without being asked.',
+    ),
+    evidence: nullableString(
+      'What the verdict rests on, which is not always all that ran. RECORDED_REQUESTS_ONLY: replayed recorded requests, and no model is recommended; simulated conversations may still have been played and graded, and verdict.summary then says why none counted. RECORDED_REQUESTS_AND_SIMULATION: they count too. null for an imported result.',
+    ),
     verdict: object('The verdict, its headline and its paragraph.'),
     currentModel: object('The model in use.'),
     candidates: array('Each setting compared, with its outcome.', object('One setting.')),
@@ -281,7 +293,10 @@ export const modelMigrationOutputSchemas = {
         "The organization's spendable credit. null for a key without billing:read, the permission GET /v1/usage needs too.",
       ),
       creditCoversCap: nullableBoolean(
-        "Whether the organization's spendable credit holds totalHighUsdMicros, the cap to start with: start_model_migration with a cap the credit does not hold is refused for credit. A yes or no with no amount, for a credential that may start a migration; the balance itself (creditBalanceUsdMicros) needs billing:read. null for any other credential, and while chargeSet is false.",
+        "Whether the organization's spendable credit holds totalHighUsdMicros, the top of the estimate and the cap to start with: start_model_migration with a cap the credit does not hold is refused for credit. It does not answer for a lower cap: false means only that the top is more than the credit. A yes or no with no amount, for a credential that may start a migration; the balance itself (creditBalanceUsdMicros) needs billing:read. null for any other credential, and while chargeSet is false.",
+      ),
+      creditNotShownReason: nullableString(
+        'Why creditBalanceUsdMicros and creditCap are null. BILLING_READ_REQUIRED: this credential does not have billing:read. null when they are not withheld.',
       ),
       replaySetCheckOutOfDate: boolean(
         'The set was checked by an earlier version of the check and could not be checked again: its file is gone, or a migration has used it. What this estimate counts may be out of date. Upload the file again for a current check.',

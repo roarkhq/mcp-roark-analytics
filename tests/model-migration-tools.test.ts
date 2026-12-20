@@ -27,7 +27,12 @@ configureLogger({ level: 'fatal', pretty: false });
 
 type Seen = { method: string; url: URL; body: unknown; project: string | null };
 
-const stubClient = (status: number, body: unknown, project?: string) => {
+const stubClient = (
+  status: number,
+  body: unknown,
+  project?: string,
+  responseHeaders: Record<string, string> = {},
+) => {
   const seen: Seen[] = [];
   const client = new Roark({
     bearerToken: 'test-token',
@@ -43,7 +48,7 @@ const stubClient = (status: number, body: unknown, project?: string) => {
       });
       return new Response(JSON.stringify(body), {
         status,
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', ...responseHeaders },
       });
     },
   });
@@ -60,14 +65,22 @@ const toolByName = (name: string): McpTool => {
 const run = async (
   name: string,
   args: Record<string, unknown>,
-  { status = 200, body = modelMigrationResponses[name], project = PROJECT_ID } = {},
+  {
+    status = 200,
+    body = modelMigrationResponses[name],
+    project = PROJECT_ID,
+    headers = {},
+  }: { status?: number; body?: unknown; project?: string; headers?: Record<string, string> } = {},
 ) => {
-  const { client, seen } = stubClient(status, body, project);
+  const { client, seen } = stubClient(status, body, project, headers);
   const result = await toolByName(name).handler({ reqContext: { client, project }, args });
   return { result, seen };
 };
 
 const text = (result: { content: unknown[] }) => (result.content[0] as { text: string }).text;
+/** An error answer, which every tool gives as one JSON object. */
+const errorOf = (result: { content: unknown[] }) =>
+  (JSON.parse(text(result)) as { error: Record<string, unknown> & { message: string } }).error;
 
 const choices = modelMigrationInputs['estimate_model_migration']!;
 
@@ -227,6 +240,31 @@ describe('model migration tools: the request each one sends', () => {
     expect((seen[0]!.body as { candidates: unknown[] }).candidates).toHaveLength(13);
   });
 
+  it('sends what a hand-over to the agent already speaking does when the customer knows it, and nothing when not', async () => {
+    const platformAnswers = {
+      apiFamilyMayChange: 'YES',
+      reasoningEffortPerPrompt: 'NO',
+      handoverToSelf: 'REFUSED',
+    };
+    for (const name of ['estimate_model_migration', 'start_model_migration']) {
+      const { result, seen } = await run(name, { ...modelMigrationInputs[name], platformAnswers });
+      expect(result.isError).toBeUndefined();
+      expect((seen[0]!.body as { platformAnswers: unknown }).platformAnswers).toEqual(platformAnswers);
+    }
+    const { seen } = await run('start_model_migration', modelMigrationInputs['start_model_migration']!);
+    expect((seen[0]!.body as { platformAnswers: object }).platformAnswers).not.toHaveProperty(
+      'handoverToSelf',
+    );
+    const { inputSchema } = toolByName('start_model_migration').tool;
+    const answers = (inputSchema.properties!['platformAnswers'] as { properties: Record<string, unknown> })
+      .properties;
+    expect(Object.keys(answers)).toEqual([
+      'apiFamilyMayChange',
+      'reasoningEffortPerPrompt',
+      'handoverToSelf',
+    ]);
+  });
+
   it('sends a second effort for router, guard, signal and filler prompts', async () => {
     const candidates = [
       { model: 'gpt-5.1', reasoningEffort: 'low', helperReasoningEffort: 'none' },
@@ -381,9 +419,9 @@ describe('model migration tools: refusals', () => {
 
       expect(result.isError).toBe(true);
       expect(result.structuredContent).toBeUndefined();
-      expect(text(result)).toMatch(plain);
-      expect(text(result)).toMatch(/ask Roark/);
-      expect(text(result)).toContain(`(${code}, HTTP 403)`);
+      expect(errorOf(result).message).toMatch(plain);
+      expect(errorOf(result).message).toMatch(/ask Roark/);
+      expect(errorOf(result)).toMatchObject({ code, status: 403 });
     }
   });
 
@@ -403,13 +441,20 @@ describe('model migration tools: refusals', () => {
         ),
       });
       expect(result.isError).toBe(true);
-      expect(text(result)).toMatch(
+      expect(errorOf(result).message).toMatch(
         /a personal API key with write access, or the credential this connector received when someone signed it in/,
       );
-      expect(text(result)).toMatch(/may no longer update agents in this project/);
-      expect(text(result)).toMatch(/A project admin who may update agents signs the connector in again/);
-      expect(text(result)).toContain('(model_migration_personal_credential_required, HTTP 403)');
-      expect(text(result)).not.toMatch(/Roark app|Model migrations page|switches the organization/);
+      expect(errorOf(result).message).toMatch(/may no longer update agents in this project/);
+      expect(errorOf(result).message).toMatch(
+        /A project admin who may update agents signs the connector in again/,
+      );
+      expect(errorOf(result)).toMatchObject({
+        code: 'model_migration_personal_credential_required',
+        status: 403,
+      });
+      expect(errorOf(result).message).not.toMatch(
+        /Roark app|Model migrations page|switches the organization/,
+      );
     },
   );
 
@@ -423,13 +468,13 @@ describe('model migration tools: refusals', () => {
         body: refusal('insufficient_permissions', message),
       });
       expect(result.isError).toBe(true);
-      expect(text(result)).toMatch(/has them only if they were granted when it was signed in/);
-      expect(text(result)).not.toMatch(/defaults|READ access only/);
-      expect(text(result)).toMatch(
+      expect(errorOf(result).message).toMatch(/has them only if they were granted when it was signed in/);
+      expect(errorOf(result).message).not.toMatch(/defaults|READ access only/);
+      expect(errorOf(result).message).toMatch(
         /A project admin signs the connector in again and, on the consent page, grants WRITE with the agent update permission/,
       );
-      expect(text(result)).toContain('(insufficient_permissions, HTTP 403)');
-      expect(text(result)).toContain(`The API said: ${message}`);
+      expect(errorOf(result)).toMatchObject({ code: 'insufficient_permissions', status: 403 });
+      expect(errorOf(result).message).toContain(`The API said: ${message}`);
     }
   });
 
@@ -441,10 +486,10 @@ describe('model migration tools: refusals', () => {
         status: 403,
         body: refusal('insufficient_permissions', message),
       });
-      expect(text(result)).toMatch(/may not read model migrations in this project/);
-      expect(text(result)).toMatch(/agent:read/);
-      expect(text(result)).not.toMatch(/may not change model migrations/);
-      expect(text(result)).toContain(`The API said: ${message}`);
+      expect(errorOf(result).message).toMatch(/may not read model migrations in this project/);
+      expect(errorOf(result).message).toMatch(/agent:read/);
+      expect(errorOf(result).message).not.toMatch(/may not change model migrations/);
+      expect(errorOf(result).message).toContain(`The API said: ${message}`);
     }
   });
 
@@ -482,8 +527,12 @@ describe('model migration tools: refusals', () => {
         details: { migrationId: MIGRATION_ID },
       },
     });
-    expect(text(result)).toMatch(/one at a time/);
-    expect(text(result)).toContain(`"migrationId":"${MIGRATION_ID}"`);
+    expect(errorOf(result)).toMatchObject({
+      code: 'model_migration_already_running',
+      status: 409,
+      details: { migrationId: MIGRATION_ID },
+    });
+    expect(errorOf(result).message).toMatch(/one at a time/);
   });
 
   it('answers a connection error or a timeout with its code and says to try again, never the bare SDK text', async () => {
@@ -507,9 +556,12 @@ describe('model migration tools: refusals', () => {
           args: modelMigrationInputs[name] ?? {},
         });
         expect(result.isError).toBe(true);
-        expect(text(result)).toBe(
-          'The Roark API could not be reached, or did not answer in time, so nothing came back. Try again. (CONNECTION_ERROR, no HTTP response)',
-        );
+        expect(errorOf(result)).toEqual({
+          code: 'CONNECTION_ERROR',
+          status: null,
+          message:
+            'The Roark API could not be reached, or did not answer in time, so nothing came back. Try again.',
+        });
       }
       // Each write names the read that shows whether it went through.
       for (const [name, check] of [
@@ -523,9 +575,11 @@ describe('model migration tools: refusals', () => {
           reqContext: { client: unreachable(fault), project: PROJECT_ID },
           args: modelMigrationInputs[name]!,
         });
-        expect(text(write)).toBe(
-          `The Roark API could not be reached, or did not answer in time, so nothing came back. The change may still have been made: check with ${check}, then try again if it was not. (CONNECTION_ERROR, no HTTP response)`,
-        );
+        expect(errorOf(write)).toEqual({
+          code: 'CONNECTION_ERROR',
+          status: null,
+          message: `The Roark API could not be reached, or did not answer in time, so nothing came back. The change may still have been made: check with ${check}, then try again if it was not.`,
+        });
       }
     }
   });
@@ -540,7 +594,87 @@ describe('model migration tools: refusals', () => {
       },
     });
     expect(result.isError).toBe(true);
-    expect(text(result)).toBe('409 It cannot be finished yet.');
+    expect(errorOf(result)).toEqual({
+      code: 'model_migration_cannot_finish',
+      status: 409,
+      message: 'It cannot be finished yet.',
+    });
+  });
+
+  it('answers a database outage as JSON with its message and how long to wait', async () => {
+    const { result } = await run('get_model_migration', modelMigrationInputs['get_model_migration']!, {
+      status: 503,
+      headers: { 'retry-after': '5' },
+      body: {
+        type: 'service_unavailable',
+        code: 'service_unavailable',
+        message: 'Roark could not reach its database in time. Try again in 5 seconds.',
+      },
+    });
+    expect(result.isError).toBe(true);
+    expect(errorOf(result)).toEqual({
+      code: 'service_unavailable',
+      status: 503,
+      message: 'Roark could not reach its database in time. Try again in 5 seconds.',
+      retryAfterSeconds: 5,
+    });
+  });
+
+  it("says an unexpected error is on Roark's side, and on a write where to check it", async () => {
+    const internal = { status: 500, body: { code: 'internal', message: 'Internal server error' } };
+    const read = await run('get_model_migration', modelMigrationInputs['get_model_migration']!, internal);
+    expect(errorOf(read.result)).toEqual({
+      code: 'internal',
+      status: 500,
+      message:
+        'Roark hit an unexpected error on its side, and the API names no cause for it. Try again. If it keeps happening, tell Roark.',
+    });
+    const write = await run('create_replay_set', modelMigrationInputs['create_replay_set']!, internal);
+    expect(errorOf(write.result).message).toMatch(
+      /check with list_replay_sets, then try again if it was not/,
+    );
+  });
+
+  it('says on a write cut by a gateway error where to check whether it went through', async () => {
+    const timedOut = { status: 504, body: { message: 'Endpoint request timed out' } };
+    const start = await run(
+      'start_model_migration',
+      modelMigrationInputs['start_model_migration']!,
+      timedOut,
+    );
+    expect(errorOf(start.result)).toEqual({
+      code: 'error',
+      status: 504,
+      message:
+        'The Roark API answered with status 504, so it is not known whether the request was done. The change may still have been made: check with list_model_migrations, then try again if it was not. The API said: Endpoint request timed out',
+    });
+    const cap = await run(
+      'set_model_migration_spend_cap',
+      modelMigrationInputs['set_model_migration_spend_cap']!,
+      { status: 502, body: 'Bad Gateway' },
+    );
+    expect(errorOf(cap.result)).toMatchObject({ code: 'error', status: 502 });
+    expect(errorOf(cap.result).message).toMatch(
+      /check with get_model_migration, then try again if it was not\.$/,
+    );
+    // A read answers as the API did, and a 503 on a write keeps the API's words and wait.
+    const read = await run('get_model_migration', modelMigrationInputs['get_model_migration']!, timedOut);
+    expect(errorOf(read.result)).toEqual({
+      code: 'error',
+      status: 504,
+      message: 'Endpoint request timed out',
+    });
+    const busy = await run('continue_model_migration', modelMigrationInputs['continue_model_migration']!, {
+      status: 503,
+      headers: { 'retry-after': '5' },
+      body: { code: 'service_unavailable', message: 'Try again in 5 seconds.' },
+    });
+    expect(errorOf(busy.result)).toEqual({
+      code: 'service_unavailable',
+      status: 503,
+      message: 'Try again in 5 seconds.',
+      retryAfterSeconds: 5,
+    });
   });
 });
 
@@ -622,6 +756,18 @@ describe('model migration tools: inputs refused before any request', () => {
       /apiFamilyMayChange must be one of: YES, NO, NOT_KNOWN/,
     ],
     ['estimate_model_migration', { ...choices, replaySetId: 'set-1' }, /replaySetId must be a UUID/],
+    [
+      'start_model_migration',
+      {
+        ...modelMigrationInputs['start_model_migration'],
+        platformAnswers: {
+          apiFamilyMayChange: 'YES',
+          reasoningEffortPerPrompt: 'NO',
+          handoverToSelf: 'MAYBE',
+        },
+      },
+      /handoverToSelf must be one of: CARRIES_ON, REFUSED, NOT_KNOWN/,
+    ],
     ['get_model_migration', { migrationId: '../replay-set' }, /migrationId must be a UUID/],
     ['get_model_migration_download', { migrationId: MIGRATION_ID, kind: '../cancel' }, /kind must be one of/],
     ['stop_model_migration', {}, /migrationId is required/],

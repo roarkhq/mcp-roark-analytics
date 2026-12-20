@@ -5,7 +5,7 @@ import { configureLogger } from '../src/logger';
 import { asResults, setLocalSearch } from '../src/docs-search-tool';
 import { AGENT_IDS_PATTERN } from '../src/directory-tools';
 import type { LocalDocsSearch } from '../src/local-docs-search';
-import { newMcpServer, selectTools } from '../src/server';
+import { initMcpServer, newMcpServer, selectTools } from '../src/server';
 import { McpRequestContext, McpTool } from '../src/types';
 import { modelMigrationInputs, modelMigrationResponses } from './fixtures/model-migration';
 
@@ -247,6 +247,36 @@ describe('server metadata', () => {
   });
 });
 
+describe('a tool call when the client cannot be made', () => {
+  it('answers with the same JSON error object as every directory tool', async () => {
+    const token = process.env['ROARK_API_BEARER_TOKEN'];
+    delete process.env['ROARK_API_BEARER_TOKEN'];
+    try {
+      const server = await newMcpServer({ toolSurface: 'directory' });
+      await initMcpServer({ server, mcpOptions: { toolSurface: 'directory', codeExecutionMode: 'local' } });
+      const client = new Client({ name: 'init-test', version: '0.0.0' });
+      const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+      await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+      const name = directory()[0]!.tool.name;
+      const result = (await client.callTool({ name, arguments: {} })) as {
+        isError?: boolean;
+        content: { text: string }[];
+      };
+      expect(result.isError).toBe(true);
+      expect(JSON.parse(result.content[0]!.text)).toEqual({
+        error: {
+          code: 'client_init_failed',
+          status: null,
+          message: expect.stringMatching(/^Failed to initialize client: .*ROARK_API_BEARER_TOKEN/),
+        },
+      });
+      await client.close();
+    } finally {
+      if (token !== undefined) process.env['ROARK_API_BEARER_TOKEN'] = token;
+    }
+  });
+});
+
 describe('directory tool annotations', () => {
   const tools = directory();
 
@@ -353,6 +383,10 @@ describe('directory tool output schemas', () => {
 
     expect(result.isError).toBe(true);
     expect(result.structuredContent).toBeUndefined();
+    // Every error answer is one JSON object with the plain words inside.
+    const { error } = JSON.parse((result.content[0] as { text: string }).text);
+    expect(error).toMatchObject({ code: 'invalid_input', status: null });
+    expect(error.message).toMatch(/callId/);
   });
 
   it.each([[[]], [null], [undefined], ['ok']])(
@@ -365,7 +399,9 @@ describe('directory tool output schemas', () => {
 
       expect(result.isError).toBe(true);
       expect(result.structuredContent).toBeUndefined();
-      expect((result.content[0] as { text: string }).text).toMatch(/Unexpected response from the Roark API/);
+      const { error } = JSON.parse((result.content[0] as { text: string }).text);
+      expect(error).toMatchObject({ code: 'unexpected_response', status: null });
+      expect(error.message).toMatch(/Unexpected response from the Roark API/);
     },
   );
 });

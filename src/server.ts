@@ -10,7 +10,7 @@ import {
 import { ClientOptions } from '@roarkanalytics/sdk';
 import Roark from '@roarkanalytics/sdk';
 import { codeTool } from './code-tool';
-import { directoryServerInstructions, directoryTools } from './directory-tools';
+import { directoryServerInstructions, directoryTools, errorResult } from './directory-tools';
 import { modelMigrationTools as modelMigrationToolList } from './model-migration-tools';
 import docsSearchTool from './docs-search-tool';
 import { setLocalSearch } from './docs-search-tool';
@@ -174,15 +174,11 @@ export async function initMcpServer(params: {
     try {
       client = getClient();
     } catch (error) {
-      return {
-        content: [
-          {
-            type: 'text' as const,
-            text: `Failed to initialize client: ${error instanceof Error ? error.message : String(error)}`,
-          },
-        ],
-        isError: true,
-      };
+      return errorResult({
+        code: 'client_init_failed',
+        status: null,
+        message: `Failed to initialize client: ${error instanceof Error ? error.message : String(error)}`,
+      });
     }
 
     return executeHandler({
