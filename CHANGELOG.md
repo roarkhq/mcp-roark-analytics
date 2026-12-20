@@ -1,5 +1,12 @@
 # Changelog
 
+## [6.90.2](https://github.com/roarkhq/mcp-roark-analytics/compare/v6.90.1...v6.90.2) (2026-12-20)
+
+
+### Bug Fixes
+
+* **model-migration:** a connection error or timeout returns a coded error that says to try again ([#511](https://github.com/roarkhq/mcp-roark-analytics/issues/511)) ([a5830fb](https://github.com/roarkhq/mcp-roark-analytics/commit/a5830fbf1639db177d946fa5c39f8e35bcf21cec))
+
 ## [6.90.1](https://github.com/roarkhq/mcp-roark-analytics/compare/v6.90.0...v6.90.1) (2026-12-19)
 
 
