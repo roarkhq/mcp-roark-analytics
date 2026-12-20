@@ -74,7 +74,7 @@ const PLAIN_REFUSALS: Record<string, string> = {
   model_migration_charge_not_set:
     "Roark's charge for model migrations is not set for this organization yet, so a migration cannot start. The customer can ask Roark.",
   model_migration_insufficient_credits:
-    "The organization's Roark credit does not cover the cap. Lower spendCapUsdMicros, or the customer adds credit. estimate_model_migration shows creditBalanceUsdMicros to a credential that can read billing.",
+    "The organization's Roark credit does not cover the cap. Lower spendCapUsdMicros, or the customer adds credit. estimate_model_migration says in creditCoversCap whether the credit holds the top of the estimate, and shows creditBalanceUsdMicros to a credential with billing:read.",
   model_migration_already_running:
     'Another migration of this project has not ended, and a project runs one at a time. list_model_migrations shows it; wait for it to end, or stop it with stop_model_migration.',
 };

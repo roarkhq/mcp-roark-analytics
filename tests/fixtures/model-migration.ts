@@ -175,6 +175,7 @@ export const estimate = {
     simulationQuestions: [],
     creditBalanceUsdMicros: null,
     replaySetCheckOutOfDate: false,
+    creditCoversCap: true,
   },
 };
 
