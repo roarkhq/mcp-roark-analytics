@@ -19,6 +19,7 @@ import { APIConnectionError, APIError, type Roark } from '@roarkanalytics/sdk';
 import { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { McpRequestContext, McpTool, Metadata } from './types';
 import {
+  ToolError,
   ToolInputError,
   defineTool,
   isRecord,
@@ -37,6 +38,7 @@ import { modelMigrationOutputSchemas as schemas } from './model-migration-output
 const BASE = '/v1/model-migration';
 const UUID_PATTERN = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 const PLATFORM_ANSWERS = ['YES', 'NO', 'NOT_KNOWN'] as const;
+const HANDOVER_TO_SELF_ANSWERS = ['CARRIES_ON', 'REFUSED', 'NOT_KNOWN'] as const;
 /** The API's limit, which list_migration_models returns as maxSettingCount. */
 const MAX_CANDIDATES = 13;
 /** The API's limit on namedModels. */
@@ -98,9 +100,9 @@ const refusalCode = (error: APIError): string | undefined => {
 };
 
 /** What the refusal names to act on, such as the migration holding the project, when it sends any. */
-const detailsOf = (error: APIError): string => {
+const detailsOf = (error: APIError): Record<string, unknown> | undefined => {
   const body = error.error;
-  return isRecord(body) && isRecord(body['details']) ? ` Details: ${JSON.stringify(body['details'])}` : '';
+  return isRecord(body) && isRecord(body['details']) ? body['details'] : undefined;
 };
 
 const apiMessageOf = (error: APIError): string => {
@@ -127,10 +129,29 @@ const WRITE_CHECKS: Record<string, string> = {
   start_model_migration: 'list_model_migrations',
 };
 
+/** What to do next when it is not known what the request did. */
+const tryAgainText = (operation: Operation, name: string): string =>
+  operation === 'read' ? 'Try again.' : (
+    `The change may still have been made: check with ${WRITE_CHECKS[name] ?? 'get_model_migration'}, then try again if it was not.`
+  );
+
 const connectionErrorText = (operation: Operation, name: string): string =>
-  operation === 'read' ?
-    `${NOTHING_CAME_BACK} Try again.`
-  : `${NOTHING_CAME_BACK} The change may still have been made: check with ${WRITE_CHECKS[name] ?? 'get_model_migration'}, then try again if it was not.`;
+  `${NOTHING_CAME_BACK} ${tryAgainText(operation, name)}`;
+
+/** customer-api's answer to an error it did not expect, which names no cause. */
+const INTERNAL = 'internal';
+
+const internalErrorText = (operation: Operation, name: string): string =>
+  `Roark hit an unexpected error on its side, and the API names no cause for it. ${tryAgainText(operation, name)} If it keeps happening, tell Roark.`;
+
+/**
+ * A write answered by another server error, such as a gateway's 502 or 504: the request may have
+ * been done before it was cut, so it says where to check. A 503 the API sends is said as it is.
+ */
+const SERVICE_UNAVAILABLE = 'service_unavailable';
+
+const writeServerErrorText = (status: number, name: string, error: APIError): string =>
+  `The Roark API answered with status ${status}, so it is not known whether the request was done. ${tryAgainText('write', name)}${apiMessageOf(error)}`;
 
 /** Runs a handler and words the refusals listed above; any other error keeps the API's message. */
 const plainRefusals =
@@ -140,17 +161,29 @@ const plainRefusals =
       return await fn(reqContext, args);
     } catch (error) {
       if (error instanceof APIConnectionError) {
-        throw new Error(`${connectionErrorText(operation, name)} (${CONNECTION_ERROR}, no HTTP response)`);
+        throw new ToolError(connectionErrorText(operation, name), { code: CONNECTION_ERROR, status: null });
       }
       if (error instanceof APIError) {
         const code = refusalCode(error);
+        const status = error.status ?? null;
         if (code === INSUFFICIENT_PERMISSIONS) {
-          throw new Error(
-            `${INSUFFICIENT_PERMISSIONS_TEXT[operation]} (${code}, HTTP ${error.status})${apiMessageOf(error)}`,
-          );
+          throw new ToolError(`${INSUFFICIENT_PERMISSIONS_TEXT[operation]}${apiMessageOf(error)}`, {
+            code,
+            status,
+          });
+        }
+        if (code === INTERNAL && status !== null && status >= 500) {
+          throw new ToolError(internalErrorText(operation, name), { code, status });
         }
         const plain = code ? PLAIN_REFUSALS[code] : undefined;
-        if (plain) throw new Error(`${plain} (${code}, HTTP ${error.status})${detailsOf(error)}`);
+        if (code && plain) throw new ToolError(plain, { code, status, details: detailsOf(error) });
+        if (operation === 'write' && status !== null && status >= 500 && code !== SERVICE_UNAVAILABLE) {
+          throw new ToolError(writeServerErrorText(status, name, error), {
+            code: code ?? 'error',
+            status,
+            details: detailsOf(error),
+          });
+        }
       }
       throw error;
     }
@@ -287,6 +320,9 @@ const requirePlatformAnswers = (args: Record<string, unknown>) => {
   return {
     apiFamilyMayChange: requireEnum(value, 'apiFamilyMayChange', PLATFORM_ANSWERS),
     reasoningEffortPerPrompt: requireEnum(value, 'reasoningEffortPerPrompt', PLATFORM_ANSWERS),
+    ...(value['handoverToSelf'] !== undefined && {
+      handoverToSelf: requireEnum(value, 'handoverToSelf', HANDOVER_TO_SELF_ANSWERS),
+    }),
   };
 };
 
@@ -541,6 +577,12 @@ const choicesProperties = {
         enum: [...PLATFORM_ANSWERS],
         description:
           'Can reasoning effort be set for each prompt on its own? YES lets a candidate give router, guard, signal and filler prompts their own helperReasoningEffort.',
+      },
+      handoverToSelf: {
+        type: 'string' as const,
+        enum: [...HANDOVER_TO_SELF_ANSWERS],
+        description:
+          'Optional. What the platform does when an agent hands the conversation over to the agent already speaking. CARRIES_ON: the agent is told and carries on. REFUSED: the hand-over is refused. Only simulated conversations use it, and the estimate ignores it. Left out or NOT_KNOWN: a setting whose simulated conversations had one is held back, and the result asks the customer. Ask them only if they know; do not guess.',
       },
     },
     required: ['apiFamilyMayChange', 'reasoningEffortPerPrompt'],
