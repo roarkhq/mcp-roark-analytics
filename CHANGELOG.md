@@ -1,5 +1,12 @@
 # Changelog
 
+## [6.96.0](https://github.com/roarkhq/mcp-roark-analytics/compare/v6.95.0...v6.96.0) (2026-12-20)
+
+
+### Features
+
+* **mcp:** error answers are JSON, handoverToSelf on estimate and start, clearer credit and spend ([#520](https://github.com/roarkhq/mcp-roark-analytics/issues/520)) ([84ecedb](https://github.com/roarkhq/mcp-roark-analytics/commit/84ecedba53db21dc07fb82ea0b8e22a042704615))
+
 ## [6.95.0](https://github.com/roarkhq/mcp-roark-analytics/compare/v6.94.0...v6.95.0) (2026-12-20)
 
 
