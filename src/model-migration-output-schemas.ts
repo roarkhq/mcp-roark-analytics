@@ -20,6 +20,7 @@ const nullableString = (description: string): Field => ({ type: ['string', 'null
 const number = (description: string): Field => ({ type: 'number', description });
 const nullableNumber = (description: string): Field => ({ type: ['number', 'null'], description });
 const boolean = (description: string): Field => ({ type: 'boolean', description });
+const nullableBoolean = (description: string): Field => ({ type: ['boolean', 'null'], description });
 const object = (description: string, properties: Record<string, Field> = {}): Field => ({
   type: 'object',
   description,
@@ -278,6 +279,9 @@ export const modelMigrationOutputSchemas = {
       ),
       creditBalanceUsdMicros: nullableUsd(
         "The organization's spendable credit. null for a key without billing:read, the permission GET /v1/usage needs too.",
+      ),
+      creditCoversCap: nullableBoolean(
+        "Whether the organization's spendable credit holds totalHighUsdMicros, the cap to start with: start_model_migration with a cap the credit does not hold is refused for credit. A yes or no with no amount, for a credential that may start a migration; the balance itself (creditBalanceUsdMicros) needs billing:read. null for any other credential, and while chargeSet is false.",
       ),
       replaySetCheckOutOfDate: boolean(
         'The set was checked by an earlier version of the check and could not be checked again: its file is gone, or a migration has used it. What this estimate counts may be out of date. Upload the file again for a current check.',
