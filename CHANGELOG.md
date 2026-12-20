@@ -8,6 +8,7 @@
 * **mcp:** `continue_model_migration` takes no `spendCapUsdMicros` when `run.resultOnlyFrom` is set: such a run only writes its result, makes no call and keeps its cap
 * **mcp:** `finish_model_migration` describes finishing a running migration: it finishes as soon as the model in use has answered every request, with `run.finishRequestedAt` set meanwhile
 * **mcp:** `get_model_migration` describes `run.failure.resultCause`, `run.finishRequestedAt`, `run.resultOnlyFrom`, each stop's `promptKey` and the scenario drops in `run.stageResults`; replay sets and estimates say when a set was checked by an earlier version of the check
+* **mcp:** `estimate_model_migration` describes `creditCoversCap`: whether the credit holds the top of the estimate, with no amount, for a credential that may start a migration
 
 ### Bug Fixes
 
