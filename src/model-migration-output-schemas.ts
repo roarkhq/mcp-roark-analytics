@@ -20,6 +20,7 @@ const nullableString = (description: string): Field => ({ type: ['string', 'null
 const number = (description: string): Field => ({ type: 'number', description });
 const nullableNumber = (description: string): Field => ({ type: ['number', 'null'], description });
 const boolean = (description: string): Field => ({ type: 'boolean', description });
+const nullableBoolean = (description: string): Field => ({ type: ['boolean', 'null'], description });
 const object = (description: string, properties: Record<string, Field> = {}): Field => ({
   type: 'object',
   description,
@@ -64,6 +65,9 @@ const replaySet = object('A set of recorded requests and what the check of its f
   createdAt: string('When the set was made, ISO 8601.'),
   submittedAt: nullableString('When the file was submitted, ISO 8601.'),
   checkedAt: nullableString('When the check ended, ISO 8601.'),
+  checkOutOfDate: boolean(
+    'A READY set checked by an earlier version of the check: what it found may differ from what the check finds today. An estimate or a start checks it again from the same file while that file is kept and no migration has used it (the set is then CHECKING for a minute or so). Otherwise, upload it again for a current check.',
+  ),
 });
 
 const migrationFields = {
@@ -106,9 +110,29 @@ const migrationDetail = object('A model migration with its run and its result.',
         'Whether finish_model_migration writes a result from what the run has done, with no more calls.',
       ),
       cannotFinishReason: nullableString('Why a stopped run cannot be finished yet. Continue it instead.'),
+      resultOnlyFrom: nullableString(
+        'Set when continue_model_migration and finish_model_migration only write the result from the answers the run has: no call, no charge, the cap kept, and continue needs no spendCapUsdMicros.',
+      ),
+      finishRequestedAt: nullableString(
+        'Set while RUNNING when finish_model_migration was asked before the model in use had answered every request: the run writes its result as soon as that stage ends, ISO 8601.',
+      ),
       failure: nullableObject('Set while the status is FAILED.', {
         code: string('Why it failed, such as MODEL_ACCESS_REFUSED or PROVIDER_UNAVAILABLE.'),
         canContinue: boolean('Whether it can be continued.'),
+        resultCause: nullableObject(
+          'For RESULT_NOT_WRITTEN: why scoring the answers or writing the result failed. null for any other code, and when it is not known.',
+          {
+            stage: string('SCORING or WRITING_RESULT.'),
+            cause: string(
+              'RESULT_CHECK_FAILED (issues say where), SCORES_MISSING, RUN_FILES_MISSING, STORAGE_UNAVAILABLE (continuing it usually writes the result) or OTHER.',
+            ),
+            issueCount: number('RESULT_CHECK_FAILED: how many problems the check found.'),
+            issues: array(
+              'RESULT_CHECK_FAILED: the first 20 problems, as the file and the place in it.',
+              object('One problem.'),
+            ),
+          },
+        ),
       }),
       stages: array('Calls and spend per kind of call so far.', object('One stage.', callCounts)),
       sides: array(
@@ -121,7 +145,15 @@ const migrationDetail = object('A model migration with its run and its result.',
       ),
       stops: array(
         'Settings that send no more requests of a prompt, and why. Their other prompts carry on.',
-        object('One stop.'),
+        object('One stop.', {
+          promptKey: string('The prompt, by its key.'),
+          promptIndex: number("The prompt's place in run.prompts."),
+          reason: string('Why it stopped, such as REJECTED_BY_MODEL.'),
+        }),
+      ),
+      stageResults: array(
+        'Per stage that has ended, what it found, as figures. Scenario generation also lists drops: per agent prompt, the scenarios Roark wrote and dropped, by reason.',
+        object('One stage.'),
       ),
       answerRerunAnswers: array(
         'The answers whose re-run a confirmed cost starts now, with answer_model_migration_question and confirmedRerunUsdMicros.',
@@ -246,7 +278,13 @@ export const modelMigrationOutputSchemas = {
         }),
       ),
       creditBalanceUsdMicros: nullableUsd(
-        "The organization's spendable credit. null when this credential cannot read billing.",
+        "The organization's spendable credit. null for a key without billing:read, the permission GET /v1/usage needs too.",
+      ),
+      creditCoversCap: nullableBoolean(
+        "Whether the organization's spendable credit holds totalHighUsdMicros, the cap to start with: start_model_migration with a cap the credit does not hold is refused for credit. A yes or no with no amount, for a credential that may start a migration; the balance itself (creditBalanceUsdMicros) needs billing:read. null for any other credential, and while chargeSet is false.",
+      ),
+      replaySetCheckOutOfDate: boolean(
+        'The set was checked by an earlier version of the check and could not be checked again: its file is gone, or a migration has used it. What this estimate counts may be out of date. Upload the file again for a current check.',
       ),
     }),
     {

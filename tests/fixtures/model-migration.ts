@@ -31,6 +31,7 @@ export const awaitingUploadSet = {
   tokenCheck: null,
   submittedAt: null,
   checkedAt: null,
+  checkOutOfDate: false,
 };
 
 export const checkingSet = {
@@ -173,6 +174,8 @@ export const estimate = {
     problems: [],
     simulationQuestions: [],
     creditBalanceUsdMicros: null,
+    replaySetCheckOutOfDate: false,
+    creditCoversCap: true,
   },
 };
 
@@ -217,6 +220,7 @@ const runningRun = {
   canFinish: false,
   cannotFinishReason: null,
   resultOnlyFrom: null,
+  finishRequestedAt: '2026-12-17T10:02:00.000Z',
   failure: null,
   stages: [{ stage: 'CONTROL', ...calls(3624, 1900, 9_100_000) }],
   sides: [
@@ -239,7 +243,7 @@ const runningRun = {
     { candidateIndex: null, callCount: 3624 },
     { candidateIndex: 0, callCount: 1812 },
   ],
-  stops: [],
+  stops: [{ candidateIndex: 0, promptIndex: 1, promptKey: 'ROUTER', reason: 'REJECTED_BY_MODEL' }],
   stageResults: [],
 };
 
@@ -256,7 +260,28 @@ export const runningMigration = {
 export const stoppedMigration = {
   ...runningMigration,
   status: 'STOPPED_AT_SPEND_CAP',
-  run: { ...runningRun, canContinue: true, canFinish: true },
+  run: { ...runningRun, canContinue: true, canFinish: true, finishRequestedAt: null },
+};
+
+export const resultNotWrittenMigration = {
+  ...runningMigration,
+  status: 'FAILED',
+  run: {
+    ...runningRun,
+    stage: null,
+    canContinue: true,
+    finishRequestedAt: null,
+    failure: {
+      code: 'RESULT_NOT_WRITTEN',
+      canContinue: true,
+      resultCause: {
+        stage: 'WRITING_RESULT',
+        cause: 'RESULT_CHECK_FAILED',
+        issueCount: 1,
+        issues: [{ file: 'result.json', path: 'parts.0.checks' }],
+      },
+    },
+  },
 };
 
 export const completedMigration = {

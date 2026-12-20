@@ -15,7 +15,7 @@
 // these tools whatever the flags and the consent, so each of those refusals is turned into a
 // sentence an agent can pass on, rather than a bare 403.
 
-import { APIError, type Roark } from '@roarkanalytics/sdk';
+import { APIConnectionError, APIError, type Roark } from '@roarkanalytics/sdk';
 import { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { McpRequestContext, McpTool, Metadata } from './types';
 import {
@@ -74,7 +74,7 @@ const PLAIN_REFUSALS: Record<string, string> = {
   model_migration_charge_not_set:
     "Roark's charge for model migrations is not set for this organization yet, so a migration cannot start. The customer can ask Roark.",
   model_migration_insufficient_credits:
-    "The organization's Roark credit does not cover the cap. Lower spendCapUsdMicros, or the customer adds credit. estimate_model_migration shows creditBalanceUsdMicros to a credential that can read billing.",
+    "The organization's Roark credit does not cover the cap. Lower spendCapUsdMicros, or the customer adds credit. estimate_model_migration says in creditCoversCap whether the credit holds the top of the estimate, and shows creditBalanceUsdMicros to a credential with billing:read.",
   model_migration_already_running:
     'Another migration of this project has not ended, and a project runs one at a time. list_model_migrations shows it; wait for it to end, or stop it with stop_model_migration.',
 };
@@ -108,13 +108,40 @@ const apiMessageOf = (error: APIError): string => {
   return isRecord(body) && typeof body['message'] === 'string' ? ` The API said: ${body['message']}` : '';
 };
 
+/**
+ * No answer came back from the API, after the SDK's own retries: it could not be reached, or did
+ * not answer in time. Said with a code, as a refusal is, never as the SDK's bare text.
+ */
+const CONNECTION_ERROR = 'CONNECTION_ERROR';
+
+const NOTHING_CAME_BACK =
+  'The Roark API could not be reached, or did not answer in time, so nothing came back.';
+
+/**
+ * The read that shows whether a write went through, for a write that get_model_migration cannot
+ * check: one that makes or changes a replay set, or starts a migration whose id the caller does not have yet.
+ */
+const WRITE_CHECKS: Record<string, string> = {
+  create_replay_set: 'list_replay_sets',
+  submit_replay_set: 'get_replay_set',
+  start_model_migration: 'list_model_migrations',
+};
+
+const connectionErrorText = (operation: Operation, name: string): string =>
+  operation === 'read' ?
+    `${NOTHING_CAME_BACK} Try again.`
+  : `${NOTHING_CAME_BACK} The change may still have been made: check with ${WRITE_CHECKS[name] ?? 'get_model_migration'}, then try again if it was not.`;
+
 /** Runs a handler and words the refusals listed above; any other error keeps the API's message. */
 const plainRefusals =
-  (operation: Operation, fn: Handler): Handler =>
+  (operation: Operation, name: string, fn: Handler): Handler =>
   async (reqContext, args) => {
     try {
       return await fn(reqContext, args);
     } catch (error) {
+      if (error instanceof APIConnectionError) {
+        throw new Error(`${connectionErrorText(operation, name)} (${CONNECTION_ERROR}, no HTTP response)`);
+      }
       if (error instanceof APIError) {
         const code = refusalCode(error);
         if (code === INSUFFICIENT_PERMISSIONS) {
@@ -409,7 +436,7 @@ const tool = (
     outputSchema,
     annotations,
     metadata,
-    plainRefusals(metadata.operation, fn),
+    plainRefusals(metadata.operation, name, fn),
   );
 
 const client = (reqContext: McpRequestContext, args: Record<string, unknown>): Roark =>
@@ -824,7 +851,7 @@ export function modelMigrationTools(): McpTool[] {
     tool(
       'continue_model_migration',
       'Continue model migration',
-      'Carries on a model migration that stopped at its spending cap or time limit, was stopped, or failed, when run.canContinue is true. What it has done is kept and not paid for twice. It makes more paid calls at the model providers, so confirm the cap with the customer.' +
+      'Carries on a model migration that stopped at its spending cap or time limit, was stopped, or failed, when run.canContinue is true. What it has done is kept and not paid for twice. It makes more paid calls at the model providers, so confirm the cap with the customer. When run.resultOnlyFrom is set, it only writes the result from the answers it has: it makes no call, charges nothing and keeps its cap, so leave spendCapUsdMicros out.' +
         MONEY_NOTE +
         PERSON_NOTE +
         FLAGS_NOTE,
@@ -833,17 +860,18 @@ export function modelMigrationTools(): McpTool[] {
           project: projectProperty,
           migrationId: migrationIdProperty,
           spendCapUsdMicros: spendCapProperty(
-            'The cap to carry on with: the same as before, or higher for a migration that stopped at its cap. Refused when below what it has spent.',
+            'The cap to carry on with: the same as before, or higher for a migration that stopped at its cap. Refused when below what it has spent. Required unless run.resultOnlyFrom is set.',
           ),
         },
-        ['migrationId', 'spendCapUsdMicros'],
+        ['migrationId'],
       ),
       schemas.migration,
       writeAnnotations('Continue model migration', { openWorld: true }),
       meta('write', 'post', '/{migrationId}/continue'),
       async (reqContext, args) => {
         const id = requireUuid(args, 'migrationId');
-        const body = { spendCapUsdMicros: requireSpendCap(args) };
+        const body =
+          args['spendCapUsdMicros'] === undefined ? {} : { spendCapUsdMicros: requireSpendCap(args) };
         return client(reqContext, args).post(`${BASE}/${id}/continue`, { body });
       },
     ),
@@ -938,6 +966,7 @@ export function modelMigrationTools(): McpTool[] {
       'finish_model_migration',
       'Finish model migration',
       'Writes the result of a stopped model migration from what it has done, when run.canFinish is true, and makes no more calls, so it charges nothing. The migration ends COMPLETED; a setting that did not answer every request is shown as not run. Read it with get_model_migration until its status is COMPLETED.' +
+        ' A RUNNING migration is finished as soon as it can be: at once when the model in use has answered every request; before that, it keeps running (spending under its cap) until it has, with run.finishRequestedAt set, then writes its result, or stops as CANCELLED when no setting answered every request.' +
         WRITE_NOTE +
         FLAGS_NOTE,
       objectSchema({ project: projectProperty, migrationId: migrationIdProperty }, ['migrationId']),

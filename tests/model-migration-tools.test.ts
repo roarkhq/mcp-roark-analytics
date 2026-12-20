@@ -16,6 +16,7 @@ import {
   estimate,
   modelMigrationInputs,
   modelMigrationResponses,
+  resultNotWrittenMigration,
 } from './fixtures/model-migration';
 
 configureLogger({ level: 'fatal', pretty: false });
@@ -246,6 +247,18 @@ describe('model migration tools: what they return', () => {
     },
   );
 
+  it('get_model_migration carries why a result was not written, and its output schema accepts it', async () => {
+    const body = { data: resultNotWrittenMigration };
+    const { result } = await run('get_model_migration', { migrationId: MIGRATION_ID }, { body });
+
+    expect(result.structuredContent).toMatchObject(body);
+    const { tool } = toolByName('get_model_migration');
+    const check = validator.getValidator(tool.outputSchema as Parameters<typeof validator.getValidator>[0])(
+      result.structuredContent,
+    );
+    expect(check.valid).toBe(true);
+  });
+
   it('create_replay_set adds a ready curl command and the next steps, and does not send filePath', async () => {
     const { result, seen } = await run('create_replay_set', {
       name: 'payments-agent-december.ndjson',
@@ -430,6 +443,50 @@ describe('model migration tools: refusals', () => {
     expect(text(result)).toContain(`"migrationId":"${MIGRATION_ID}"`);
   });
 
+  it('answers a connection error or a timeout with its code and says to try again, never the bare SDK text', async () => {
+    const unreachable = (fault: () => Error) =>
+      new Roark({
+        bearerToken: 'test-token',
+        maxRetries: 0,
+        project: PROJECT_ID,
+        fetch: async () => {
+          throw fault();
+        },
+      });
+    const faults: [string, () => Error][] = [
+      ['connection', () => new TypeError('fetch failed')],
+      ['timeout', () => Object.assign(new Error('The operation was aborted.'), { name: 'AbortError' })],
+    ];
+    for (const [, fault] of faults) {
+      for (const name of ['get_model_migration', 'list_model_migrations']) {
+        const result = await toolByName(name).handler({
+          reqContext: { client: unreachable(fault), project: PROJECT_ID },
+          args: modelMigrationInputs[name] ?? {},
+        });
+        expect(result.isError).toBe(true);
+        expect(text(result)).toBe(
+          'The Roark API could not be reached, or did not answer in time, so nothing came back. Try again. (CONNECTION_ERROR, no HTTP response)',
+        );
+      }
+      // Each write names the read that shows whether it went through.
+      for (const [name, check] of [
+        ['continue_model_migration', 'get_model_migration'],
+        ['stop_model_migration', 'get_model_migration'],
+        ['create_replay_set', 'list_replay_sets'],
+        ['submit_replay_set', 'get_replay_set'],
+        ['start_model_migration', 'list_model_migrations'],
+      ] as const) {
+        const write = await toolByName(name).handler({
+          reqContext: { client: unreachable(fault), project: PROJECT_ID },
+          args: modelMigrationInputs[name]!,
+        });
+        expect(text(write)).toBe(
+          `The Roark API could not be reached, or did not answer in time, so nothing came back. The change may still have been made: check with ${check}, then try again if it was not. (CONNECTION_ERROR, no HTTP response)`,
+        );
+      }
+    }
+  });
+
   it("keeps the API's message for a refusal it has no plain words for", async () => {
     const { result } = await run('finish_model_migration', modelMigrationInputs['finish_model_migration']!, {
       status: 409,
@@ -525,7 +582,7 @@ describe('model migration tools: inputs refused before any request', () => {
     ['get_model_migration', { migrationId: '../replay-set' }, /migrationId must be a UUID/],
     ['get_model_migration_download', { migrationId: MIGRATION_ID, kind: '../cancel' }, /kind must be one of/],
     ['stop_model_migration', {}, /migrationId is required/],
-    ['continue_model_migration', { migrationId: MIGRATION_ID }, /spendCapUsdMicros is required/],
+    ['continue_model_migration', { migrationId: MIGRATION_ID, spendCapUsdMicros: 0 }, /spendCapUsdMicros/],
     ['list_model_migrations', { limit: 51 }, /limit .* 1 to 50/],
     ['list_model_migrations', { after: 'not-a-cursor' }, /after must be a UUID/],
     ['create_replay_set', { name: 'x.ndjson', byteCount: 250 * 1024 * 1024 + 1 }, /byteCount/],
@@ -536,6 +593,23 @@ describe('model migration tools: inputs refused before any request', () => {
     expect(result.isError).toBe(true);
     expect(text(result)).toMatch(message);
     expect(seen).toEqual([]);
+  });
+});
+
+describe('continuing a run that only writes its result again', () => {
+  it('sends no cap when none is given, and the API keeps the one it has', async () => {
+    const { result, seen } = await run('continue_model_migration', { migrationId: MIGRATION_ID });
+
+    expect(result.isError).toBeFalsy();
+    expect(seen.map(({ method, url, body }) => [method, url.pathname, body])).toEqual([
+      ['POST', `/v1/model-migration/${MIGRATION_ID}/continue`, {}],
+    ]);
+  });
+
+  it('is described: a cap is left out when run.resultOnlyFrom is set', () => {
+    const tool = toolByName('continue_model_migration').tool;
+    expect(tool.description).toMatch(/run\.resultOnlyFrom/);
+    expect(tool.inputSchema.required).toEqual(['migrationId']);
   });
 });
 
