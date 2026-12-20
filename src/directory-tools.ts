@@ -200,7 +200,7 @@ export type ToolErrorBody = {
   };
 };
 
-const errorResult = (error: ToolErrorBody['error']): ToolCallResult =>
+export const errorResult = (error: ToolErrorBody['error']): ToolCallResult =>
   asErrorResult(JSON.stringify({ error }));
 
 const retryAfterOf = (error: APIError): number | undefined => {
