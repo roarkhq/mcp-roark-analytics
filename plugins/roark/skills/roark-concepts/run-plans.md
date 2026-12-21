@@ -55,22 +55,37 @@ seconds is refused when the plan is saved: `callsPerSecond` may not exceed
 that limit (the project's quota, never above the fleet's 250) divided by 30.
 At a limit of 25, the fastest accepted rate is 0.83 calls per second.
 
-## Retrying when the agent doesn't respond
+## Retrying invalidated calls
 
-`maxNoResponseRetries` (0-10, default 0) is opt-in. When the agent under
-test never responds (it answers a call and never says a word, or never replies in
-a chat), that conversation is invalidated as `AGENT_NEVER_SPOKE`; with retries on,
-its test case runs again, up to that
-many more times, after waiting `noResponseRetryBackoffSeconds` (30-600,
-default 90). The wait exists because silences come in bursts (a callee out of
-capacity), so redialling at once mostly lands in the same burst.
+`maxInvalidatedRetries` (0-3, default 0) is opt-in. A conversation is invalidated
+when it cannot be scored: the agent under test never responded (it answered a
+call and never said a word, or never replied in a chat), a strict flow went off
+script at a step that invalidates the call, the call ended before a stage its
+flow requires, or an issue on Roark's side affected it. With retries on, its test
+case runs again, up to that many more times. Failed checks are never retried.
 
-- **Each retry is a new, billed call.** A plan retrying N times can place up to
-  N + 1 calls per test case, so the cap bounds the spend at 11x the planned calls.
-- **Silent attempts stay visible.** Every attempt is its own simulation job with
-  its own call; a retry links back to the attempt it replaced and carries its
+A retry after the agent never responded waits `noResponseRetryBackoffSeconds`
+(30-600, default 90): the agent may still be starting up, and silences come in
+bursts (a callee out of capacity), so redialling at once mostly lands in the same
+burst. Every other retry starts straight away.
+
+`maxNoResponseRetries` is the retired name of the setting. It is still accepted
+(0-10) and read as `maxInvalidatedRetries` capped at 3; responses return both.
+
+- **Each retry is a new call.** A plan retrying N times can place up to N + 1
+  calls per test case, so the cap bounds the spend at 4x the planned calls. A
+  retry is billed like any call, except that calls invalidated by an issue on
+  Roark's side are never charged.
+- **One budget per test case.** Retries for every reason count against the same
+  setting.
+- **Invalidated attempts stay visible.** Every attempt is its own simulation job
+  with its own call; a retry links back to the attempt it replaced and carries its
   attempt number. Nothing is overwritten.
-- **The run waits for its retries.** A retry waiting out its backoff is a
+- **A flow sequence step is retried only when the agent never spoke.** The
+  sequence decides a step as soon as its call ends, so a step invalidated for
+  any other reason counts as a step that did not complete, under the sequence's
+  `onStepFailure`.
+- **The run waits for its retries.** A retry not yet dialled is a
   `RETRY_SCHEDULED` job, and the run does not settle until every test case has a final
   attempt. A run with scheduled retries is waiting, not stuck.
 - **The never-spoke verdict is judged on each test case's last attempt.** A

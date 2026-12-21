@@ -65,10 +65,10 @@ them:
    lines fail. The receiving end fills each gap the way a phone does: the voice repeats
    and fades out, over a soft background, never dead silence.
 
-| `phone`     | Applied                                                                                       |
-| ----------- | --------------------------------------------------------------------------------------------- |
-| `LANDLINE`  | The narrow band of a phone handset and the codec of the phone network.                        |
-| `MOBILE`    | The narrow band and the compressed voice codec of a mobile call.                              |
+| `phone`     | Applied                                                                                        |
+| ----------- | ---------------------------------------------------------------------------------------------- |
+| `LANDLINE`  | The narrow band of a phone handset and the codec of the phone network.                         |
+| `MOBILE`    | The narrow band and the compressed voice codec of a mobile call.                               |
 | `BLUETOOTH` | A mobile on a car kit or headset: the Bluetooth link adds fizz under the voice, then `MOBILE`. |
 
 | `lineQuality`      | Applied                                                                                         |
@@ -106,8 +106,7 @@ patiently. `holdMode` is one of:
   since they carry how to wait.
 - `NEVER`: the caller never holds.
 
-The caller stays silent until the agent speaks again or `holdMaxSeconds` (5 to
-600) runs out, then takes the turn back. Null `holdMaxSeconds` is 180.
+The caller stays silent until the agent speaks again or `holdMaxSeconds` (5 to 600) runs out, then takes the turn back. Null `holdMaxSeconds` is 180.
 
 On an edge case, a null `holdMode` follows the happy path: its mode, instructions
 and longest wait together. On the happy path, a null `holdMode` is `DEFAULT`. An
@@ -161,6 +160,12 @@ cancellation." Each has to be independently gradeable from the transcript;
 They sit at the flow level for improv flows and are derived per path for scripted
 ones. Replacing a flow's expectation set replaces the whole set: it is not a
 merge.
+
+Expectations are for behaviour that only makes sense inside that one scenario.
+A business outcome - a ticket opened, a refund promised, the caller verified, a
+callback booked, the issue resolved - is a custom metric with a threshold
+instead (see metrics): an expectation is graded one flow at a time, does not
+trend across runs, and cannot hold a pass bar.
 
 ## System and custom flows
 

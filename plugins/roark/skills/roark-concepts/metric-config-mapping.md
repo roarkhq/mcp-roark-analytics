@@ -62,13 +62,14 @@ variant and is resolved to the body's `sourceVariantId`; omitted, config sends
 the source's default variant. The API derives the threshold's name from the
 comparison, so config has no `displayName` for it.
 
-| config bundle           | imperative API          | note                                                      |
-| ----------------------- | ----------------------- | --------------------------------------------------------- |
-| `name`                  | `slug`                  | same value                                                |
-| `operator`              | `operator`              | same value                                                |
-| `value`                 | `value`                 | sent as a string; config also takes a number or a boolean |
-| `aggregationMode`       | `aggregationMode`       | same value                                                |
-| `countThreshold`        | `countThreshold`        | same value                                                |
-| `sourceParticipantRole` | `sourceParticipantRole` | same value                                                |
-| `trueLabel`             | `booleanTrueLabel`      | config only: the API route sets `Pass`                    |
-| `falseLabel`            | `booleanFalseLabel`     | config only: the API route sets `Fail`                    |
+| config bundle           | imperative API          | note                                                        |
+| ----------------------- | ----------------------- | ----------------------------------------------------------- |
+| `name`                  | `slug`                  | same value                                                  |
+| `operator`              | `operator`              | same value                                                  |
+| `value`                 | `value`                 | sent as a string; config also takes a number or a boolean   |
+| `aggregationMode`       | `aggregationMode`       | same value                                                  |
+| `countThreshold`        | `countThreshold`        | same value                                                  |
+| `sourceParticipantRole` | `sourceParticipantRole` | same value                                                  |
+| `trueLabel`             | `booleanTrueLabel`      | config only: the API route sets `Pass`                      |
+| `falseLabel`            | `booleanFalseLabel`     | config only: the API route sets `Fail`                      |
+| `opensIssues`           | `opensIssues`           | the project's switch; omitted, the setting is left as it is |
