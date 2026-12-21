@@ -117,10 +117,10 @@ const migrationDetail = object('A model migration with its run and its result.',
       ),
       cannotFinishReason: nullableString('Why a stopped run cannot be finished yet. Continue it instead.'),
       timeLimitStop: nullableObject(
-        'Set while the status is STOPPED_AT_TIME_LIMIT. A run goes on by itself after each 9-hour stretch, with the same cap, and stops at the limit only for one of the reasons in reason. Show message to the customer, then continue or finish it as they choose.',
+        'Set while the status is STOPPED_AT_TIME_LIMIT. A run goes on by itself after each 9-hour stretch, with the same cap; reason says why this one stopped instead. Show message to the customer, then continue or finish it as they choose.',
         {
           reason: nullableString(
-            'Why it did not go on by itself. CONTINUED_MOST_TIMES: it had already gone on by itself automaticContinuesMax times. FINISH_REQUESTED: a member asked it to finish. RUNS_PAUSED: Roark paused runs for maintenance. CREDIT_NOT_HELD: the credit for the rest of its cap could not be held. BILLING_NOT_SETTLED: what it had spent could not be charged yet. null for a run that stopped before runs went on by themselves.',
+            'Why it did not go on by itself. CONTINUED_MOST_TIMES: it had already gone on by itself automaticContinuesMax times. FINISH_REQUESTED: a member asked it to finish. RUNS_PAUSED: Roark paused runs for maintenance. CREDIT_NOT_HELD: the credit for the rest of its cap could not be held. BILLING_NOT_SETTLED: what it had spent could not be charged yet. null when no reason was kept: a run from before runs went on by themselves, a re-run, a run with nothing left under its cap, or one whose carry-on did not complete.',
           ),
           segmentHours: number('How long one stretch of a run lasts: 9 hours.'),
           automaticContinueCount: number('How many times the run has gone on by itself after a stretch.'),
