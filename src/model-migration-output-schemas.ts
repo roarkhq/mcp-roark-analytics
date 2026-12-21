@@ -83,7 +83,7 @@ const migrationFields = {
   id: string('Model migration id. get_model_migration and the run tools take it as migrationId.'),
   name: string('Migration name.'),
   status: string(
-    'PENDING or RUNNING: under way, ask again. STOPPED_AT_SPEND_CAP or STOPPED_AT_TIME_LIMIT: stopped with what it has; continue or finish it. CANCELLED: stopped by a person. COMPLETED: it has a result. FAILED: see run.failure.',
+    'PENDING or RUNNING: under way, ask again. A run goes on by itself after each 9-hour stretch, with the same cap. STOPPED_AT_SPEND_CAP or STOPPED_AT_TIME_LIMIT: stopped with what it has; continue or finish it. For STOPPED_AT_TIME_LIMIT, run.timeLimitStop says why it stopped, what is done and what continuing costs at most. CANCELLED: stopped by a person. COMPLETED: it has a result. FAILED: see run.failure.',
   ),
   source: string('ROARK for a run Roark made, IMPORTED for a result brought in from elsewhere.'),
   verdict: nullableString('The verdict. null while there is no result.'),
@@ -128,6 +128,28 @@ const migrationDetail = object('A model migration with its run and its result.',
         'Whether finish_model_migration writes a result from what the run has done, with no more calls.',
       ),
       cannotFinishReason: nullableString('Why a stopped run cannot be finished yet. Continue it instead.'),
+      timeLimitStop: nullableObject(
+        'Set while the status is STOPPED_AT_TIME_LIMIT. A run goes on by itself after each 9-hour stretch, with the same cap; reason says why this one stopped instead. Show message to the customer, then continue or finish it as they choose.',
+        {
+          reason: nullableString(
+            'Why it did not go on by itself. CONTINUED_MOST_TIMES: it had already gone on by itself automaticContinuesMax times. FINISH_REQUESTED: a member asked it to finish. RUNS_PAUSED: Roark paused runs for maintenance. CREDIT_NOT_HELD: the credit for the rest of its cap could not be held. BILLING_NOT_SETTLED: what it had spent could not be charged yet. null when no reason was kept: a run from before runs went on by themselves, a re-run, a run with nothing left under its cap, or one whose carry-on did not complete.',
+          ),
+          segmentHours: number('How long one stretch of a run lasts: 9 hours.'),
+          automaticContinueCount: number('How many times the run has gone on by itself after a stretch.'),
+          automaticContinuesMax: number('The most times a run goes on by itself before it stops.'),
+          stoppedIn: nullableString('The stage it stopped in.'),
+          doneStages: array(
+            'The stages it finished, in the order it ran them. What they found is kept.',
+            string('A stage, such as CONTROL_AND_SWEEP or SIMULATION.'),
+          ),
+          continueAtMostUsdMicros: nullableUsd(
+            'The most continuing with the same cap costs: the cap less what the run has spent. null for a run with no cap.',
+          ),
+          message: string(
+            'All of this in plain words, to show as it is: where and why it stopped, what is done, what continuing costs at most, and what finishing now gives.',
+          ),
+        },
+      ),
       resultOnlyFrom: nullableString(
         'Set when continue_model_migration and finish_model_migration only write the result from the answers the run has: no call, no charge, the cap kept, and continue needs no spendCapUsdMicros.',
       ),
@@ -319,6 +341,16 @@ export const modelMigrationOutputSchemas = {
       ),
       replaySetCheckOutOfDate: boolean(
         'The set was checked by an earlier version of the check and could not be checked again: its file is gone, or a migration has used it. What this estimate counts may be out of date. Upload the file again for a current check.',
+      ),
+      duration: nullableObject(
+        'Roughly how long a run with these choices takes, from the calls each included stage makes. A guide, not a limit: simulation and the stages counted at their most vary from run to run. Tell the customer before a start. null when the estimate counts no call.',
+        {
+          lowSeconds: number('The shorter end of how long a run of this size takes.'),
+          highSeconds: number('The longer end of how long a run of this size takes.'),
+          segmentSeconds: number(
+            'How long one stretch of a run lasts (9 hours). A longer run goes on by itself after each stretch, with the same cap, up to 3 times; see run.timeLimitStop on get_model_migration.',
+          ),
+        },
       ),
     }),
     {
