@@ -21,6 +21,7 @@ differently. Read the concept you need; do not read all of them up front.
 | [`flow-sequences`](./flow-sequences.md) | Flow sequences - ordered flows one simulated customer goes through, one conversation after another - when to use one, the rules that hold within a sequence run, and how a run reports sequences that stopped. |
 | [`flows`](./flows.md) | Customer flows - the conversation a simulated caller has with the agent under test, in improv or scripted form, and the variants and expectations hanging off it. |
 | [`metric-config-mapping`](./metric-config-mapping.md) | How a config-as-code metric maps onto the imperative metric API, checked against the translation function that performs it. |
+| [`metric-setup`](./metric-setup.md) | What some metrics need to be told before they score (a pronunciation list, the tools to check, the documents to check against, a short text list), which of them score nothing without it, and what a good one looks like. |
 | [`metrics`](./metrics.md) | How conversations get graded - metric definitions, pass/fail checks, collectors that run metrics on live conversations, and the chain from an abstract question to a chart. |
 | [`personas`](./personas.md) | Who is calling - the reusable identity, voice and temperament of a simulated caller, and how it differs from the brief describing a single call. |
 | [`run-plans`](./run-plans.md) | The simulation run plan - what it binds together, how variant selection and iteration multiply into real calls, and what a run snapshots when it starts. |
