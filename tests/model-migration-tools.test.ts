@@ -803,6 +803,26 @@ describe('continuing a run that only writes its result again', () => {
 });
 
 describe('model migration tool descriptions', () => {
+  it('tell an agent why a run stopped at its time limit, and how long a run takes', () => {
+    type Props = { properties?: Record<string, Props> };
+    const detail = toolByName('get_model_migration').tool.outputSchema as Props;
+    const run = detail.properties?.['data']?.properties?.['run']?.properties ?? {};
+    expect(Object.keys(run['timeLimitStop']?.properties ?? {})).toEqual(
+      expect.arrayContaining(['reason', 'stoppedIn', 'doneStages', 'continueAtMostUsdMicros', 'message']),
+    );
+    expect(toolByName('get_model_migration').tool.description).toMatch(/run\.timeLimitStop\.message/);
+    expect(toolByName('continue_model_migration').tool.description).toMatch(
+      /run\.timeLimitStop\.continueAtMostUsdMicros/,
+    );
+    const estimate = toolByName('estimate_model_migration').tool.outputSchema as Props;
+    expect(Object.keys(estimate.properties?.['data']?.properties?.['duration']?.properties ?? {})).toEqual([
+      'lowSeconds',
+      'highSeconds',
+      'segmentSeconds',
+    ]);
+    expect(toolByName('estimate_model_migration').tool.description).toMatch(/goes on by itself/);
+  });
+
   it('tell an agent where the result lists its files, and how to get a link to one', () => {
     expect(toolByName('get_model_migration').tool.description).toMatch(/result\.downloads/);
     expect(toolByName('get_model_migration').tool.description).toMatch(/get_model_migration_download/);
