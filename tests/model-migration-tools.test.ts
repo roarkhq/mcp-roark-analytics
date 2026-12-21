@@ -356,6 +356,7 @@ describe('model migration tools: what they return', () => {
     );
     const steps = content.nextSteps.join(' ');
     expect(steps).toMatch(/submit_replay_set/);
+    expect(steps).toMatch(/stays AWAITING_UPLOAD until it is submitted/);
     expect(steps).toContain(REPLAY_SET_ID);
     expect(steps).toMatch(/uploaded in the Roark app/);
     expect(steps).toMatch(/15 minutes/);
@@ -1060,6 +1061,43 @@ describe('model migration tools: what the customer is asked before a start', () 
     expect((result.structuredContent as { askTheCustomer: string[] }).askTheCustomer).toEqual([]);
   });
 
+  it('estimate_model_migration asks what the platform does when an agent hands over to itself', async () => {
+    const withSelf = { data: { ...estimate.data, handoverToSelfPromptKeys: ['loans-agent'] } };
+    const { result } = await run('estimate_model_migration', choices, { body: withSelf });
+
+    const [handover] = (result.structuredContent as { askTheCustomer: string[] }).askTheCustomer;
+    expect(handover).toContain("'loans-agent' can hand the conversation over to the agent already speaking");
+    expect(handover).toContain('platformAnswers.handoverToSelf');
+    expect(handover).toMatch(/CARRIES_ON .* REFUSED .* NOT_KNOWN/);
+    expect(handover).toMatch(/Do not answer it for them/);
+    const validator = new AjvJsonSchemaValidator();
+    const check = validator.getValidator(
+      toolByName('estimate_model_migration').tool.outputSchema as Parameters<
+        typeof validator.getValidator
+      >[0],
+    )(result.structuredContent);
+    expect([check.valid, check.errorMessage]).toEqual([true, undefined]);
+  });
+
+  it('estimate_model_migration says in creditNote whether the credit covers the cap, never the amount', async () => {
+    const noteOf = async (data: Record<string, unknown>) => {
+      const { result } = await run('estimate_model_migration', choices, {
+        body: { data: { ...estimate.data, ...data } },
+      });
+      return (result.structuredContent as { creditNote: string | null }).creditNote;
+    };
+    expect(await noteOf({ creditCoversCap: true, creditNotShownReason: 'BILLING_READ_REQUIRED' })).toMatch(
+      /credit covers totalHighUsdMicros/,
+    );
+    expect(await noteOf({ creditCoversCap: false, creditNotShownReason: 'BILLING_READ_REQUIRED' })).toMatch(
+      /does not cover totalHighUsdMicros.*try a lower cap/,
+    );
+    const cannotTell = await noteOf({ creditCoversCap: null, creditNotShownReason: 'BILLING_READ_REQUIRED' });
+    expect(cannotTell).toMatch(/cannot tell/);
+    expect(cannotTell).toMatch(/billing:read/);
+    expect(await noteOf({ chargeSet: false, creditCoversCap: null })).toBeNull();
+  });
+
   it('estimate_model_migration has nothing to ask when the estimate asks nothing', async () => {
     const { result } = await run('estimate_model_migration', choices);
     expect((result.structuredContent as { askTheCustomer: string[] }).askTheCustomer).toEqual([]);
@@ -1069,7 +1107,8 @@ describe('model migration tools: what the customer is asked before a start', () 
     const estimateText = toolByName('estimate_model_migration').tool.description ?? '';
     expect(estimateText).toMatch(/askTheCustomer/);
     expect(estimateText).toMatch(/never answer them yourself/);
-    expect(estimateText).toMatch(/simulationAnswers and namedModels/);
+    expect(estimateText).toMatch(/simulationAnswers, platformAnswers\.handoverToSelf and namedModels/);
+    expect(estimateText).toMatch(/creditNote/);
     expect(toolByName('start_model_migration').tool.description).toMatch(/askTheCustomer/);
   });
 });

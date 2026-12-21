@@ -31,12 +31,18 @@ export const awaitingUploadSet = {
   tokenCheck: null,
   submittedAt: null,
   checkedAt: null,
+  awaitingUpload: {
+    fileReceived: true,
+    nextStep:
+      'The file has arrived, but it is checked only once the set is submitted. Submit it now. A set not submitted within an hour of being made is removed.',
+  },
   checkOutOfDate: false,
 };
 
 export const checkingSet = {
   ...awaitingUploadSet,
   status: 'CHECKING',
+  awaitingUpload: null,
   submittedAt: '2026-12-17T09:04:00.000Z',
 };
 
@@ -173,6 +179,7 @@ export const estimate = {
     recordedModels: [{ model: 'gpt-4.1', requestCount: 1840 }],
     problems: [],
     simulationQuestions: [],
+    handoverToSelfPromptKeys: [],
     creditBalanceUsdMicros: null,
     replaySetCheckOutOfDate: false,
     creditCoversCap: true,
@@ -205,6 +212,7 @@ const calls = (callCount: number, endedCallCount: number, spentUsdMicros: number
 
 const runningRun = {
   stage: 'CONTROL_AND_SWEEP',
+  catchingUpTo: null,
   replaySetId: REPLAY_SET_ID,
   candidates: [],
   prompts: [],

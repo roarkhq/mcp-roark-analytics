@@ -387,7 +387,7 @@ const withUploadSteps = (response: unknown, filePath: string): unknown => {
     curlCommand: uploadCurlCommand({ url: upload['url'], method, headers: upload['headers'] }, filePath),
     nextSteps: [
       `Send the whole file in one ${method} to upload.url with exactly upload.headers, before upload.expiresAt (15 minutes). curlCommand does that from a shell; curl sets Content-Length from the file, and a file that is not exactly byteCount bytes is refused. A client without a shell cannot send the file: give the command to the user to run.`,
-      `Then call submit_replay_set with replaySetId ${replaySetId ?? 'replaySet.id'}, and get_replay_set until its status is READY or REFUSED.`,
+      `Then call submit_replay_set with replaySetId ${replaySetId ?? 'replaySet.id'}: a successful PUT does not check the set, and it stays AWAITING_UPLOAD until it is submitted. Then call get_replay_set until its status is READY or REFUSED.`,
       'Instead of this link, the file can be uploaded in the Roark app on the Model migrations page. A set uploaded there is in the same project, and list_replay_sets shows it here.',
       'A set whose file is not submitted within an hour is removed.',
     ],
@@ -403,8 +403,9 @@ const isText = (value: unknown): value is string => typeof value === 'string' &&
 
 /**
  * What only the customer can say before a start, one question each, in words an agent can put to
- * them: the guesses a run simulates on only once confirmed, and the recorded names Roark does not
- * know that namedModels does not name yet, with Roark's own guess where it has one.
+ * them: the guesses a run simulates on only once confirmed, what their platform does when an agent
+ * hands over to itself, when the recordings can, and the recorded names Roark does not know that
+ * namedModels does not name yet, with Roark's own guess where it has one.
  */
 export const customerQuestionsOf = (estimate: Record<string, unknown>): string[] => {
   const guessOf = new Map(
@@ -416,6 +417,10 @@ export const customerQuestionsOf = (estimate: Record<string, unknown>): string[]
     Array.isArray(estimate['unnamedRecordedNames']) ?
       estimate['unnamedRecordedNames']
     : []).filter(isText);
+  const handoverToSelf = (
+    Array.isArray(estimate['handoverToSelfPromptKeys']) ?
+      estimate['handoverToSelfPromptKeys']
+    : []).filter(isText);
   return [
     ...recordsOf(estimate['simulationQuestions'])
       .filter((question) => isText(question['id']) && isText(question['question']))
@@ -423,6 +428,11 @@ export const customerQuestionsOf = (estimate: Record<string, unknown>): string[]
         (question) =>
           `${question['question']} Ask the customer. Do not answer it from the recordings, which are what the guess came from, and do not answer it for them. Send what they say on start_model_migration in simulationAnswers as { questionId: '${question['id']}', answer }, with answer 'YES' or 'NO'. YES: the run simulates conversations on this guess. NO: it does not take the guess, and a run that needs it compares the recorded requests only. If you cannot ask the customer, send no answer, which works as NO.`,
       ),
+    ...(handoverToSelf.length > 0 ?
+      [
+        `In the recordings, ${handoverToSelf.map((key) => `'${key}'`).join(', ')} can hand the conversation over to the agent already speaking. Ask the customer what their platform does then, and send what they say on start_model_migration as platformAnswers.handoverToSelf: CARRIES_ON if the agent is told and carries on, REFUSED if the hand-over is refused, NOT_KNOWN if they do not know. Do not answer it for them. Left out, simulated conversations that hand over to the same agent hold their setting back, and the result asks them.`,
+      ]
+    : []),
     ...unnamed.map((name) => {
       const guess = guessOf.get(name);
       return (
@@ -434,10 +444,27 @@ export const customerQuestionsOf = (estimate: Record<string, unknown>): string[]
   ];
 };
 
-/** The estimate as the API returns it, with what to ask the customer before a start. */
+/**
+ * Whether the credit covers the top of the estimate, in words: a yes or no for a credential that
+ * may start a migration, and what to do for one that cannot tell. Never an amount.
+ */
+export const creditNoteOf = (estimate: Record<string, unknown>): string | null => {
+  if (estimate['chargeSet'] === false) return null;
+  if (estimate['creditCoversCap'] === true)
+    return "The organization's credit covers totalHighUsdMicros, so a start with that cap or a lower one is not refused for credit.";
+  if (estimate['creditCoversCap'] === false)
+    return "The organization's credit does not cover totalHighUsdMicros. start_model_migration refuses a cap the credit does not cover, and says so: try a lower cap, or the customer adds credit under Billing in the Roark app.";
+  return 'This credential cannot tell whether the credit covers the cap. start_model_migration refuses a cap the credit does not cover, and says so. To see the balance first, use a key with billing:read, or open Billing in the Roark app.';
+};
+
+/** The estimate as the API returns it, with what to ask the customer and the credit in words. */
 const withCustomerQuestions = (response: unknown): unknown => {
   if (!isRecord(response) || !isRecord(response['data'])) return response;
-  return { ...response, askTheCustomer: customerQuestionsOf(response['data']) };
+  return {
+    ...response,
+    askTheCustomer: customerQuestionsOf(response['data']),
+    creditNote: creditNoteOf(response['data']),
+  };
 };
 
 // ── Metadata ────────────────────────────────────────────────────────────────────────────────────
@@ -582,7 +609,7 @@ const choicesProperties = {
         type: 'string' as const,
         enum: [...HANDOVER_TO_SELF_ANSWERS],
         description:
-          'Optional. What the platform does when an agent hands the conversation over to the agent already speaking. CARRIES_ON: the agent is told and carries on. REFUSED: the hand-over is refused. Only simulated conversations use it, and the estimate ignores it. Left out or NOT_KNOWN: a setting whose simulated conversations had one is held back, and the result asks the customer. Ask them only if they know; do not guess.',
+          'Optional. What the platform does when an agent hands the conversation over to the agent already speaking. CARRIES_ON: the agent is told and carries on. REFUSED: the hand-over is refused. Only simulated conversations use it, and the estimate ignores it; askTheCustomer asks it when the recordings have such a hand-over. Left out or NOT_KNOWN: a setting whose simulated conversations had one is held back, and the result asks the customer. Ask them only if they know; do not guess.',
       },
     },
     required: ['apiFamilyMayChange', 'reasoningEffortPerPrompt'],
@@ -622,7 +649,7 @@ export function modelMigrationTools(): McpTool[] {
     tool(
       'get_replay_set',
       'Get replay set',
-      'Returns one set of recorded model requests and what the check of its file found. status is AWAITING_UPLOAD (waiting for the file and submit_replay_set), CHECKING (being read; it can wait its turn, so ask again in a minute or so), READY (a migration can use it), or REFUSED (refusedReason and issues say why; fix the file and upload it as a new set).' +
+      'Returns one set of recorded model requests and what the check of its file found. status is AWAITING_UPLOAD (waiting for the file and submit_replay_set; awaitingUpload says whether the file has arrived and what to do next, and a set is checked only once submitted), CHECKING (being read; it can wait its turn, so ask again in a minute or so), READY (a migration can use it), or REFUSED (refusedReason and issues say why; fix the file and upload it as a new set).' +
         FLAGS_NOTE,
       objectSchema(
         {
@@ -644,7 +671,8 @@ export function modelMigrationTools(): McpTool[] {
       'estimate_model_migration',
       'Estimate model migration',
       'Works out what a model migration would cost with these choices, and what would stop it from starting. Takes the same choices as start_model_migration, minus the name, the confirmation, the cap and simulationAnswers. Calls no model, charges nothing and stores nothing. problems lists what stops a start; empty means it can start. totalHighUsdMicros is the most the run can be charged: use it as spendCapUsdMicros unless the customer wants it to stop sooner. Show the customer the cost before starting.' +
-        ' askTheCustomer lists what only the customer can say before a start: guesses about the recordings that the run simulates on only once confirmed, and recorded model names Roark does not know. Put each to the customer as it is written and wait for their answer; never answer them yourself. Send the answers on start_model_migration in simulationAnswers and namedModels, and estimate again after changing namedModels.' +
+        ' askTheCustomer lists what only the customer can say before a start: guesses about the recordings that the run simulates on only once confirmed, what their platform does when an agent hands over to itself, and recorded model names Roark does not know. Put each to the customer as it is written and wait for their answer; never answer them yourself. Send the answers on start_model_migration in simulationAnswers, platformAnswers.handoverToSelf and namedModels, and estimate again after changing namedModels.' +
+        ' creditNote says in words whether the credit covers the cap, without the balance.' +
         ' Amounts are in millionths of a dollar: 1000000 is $1.' +
         FLAGS_NOTE,
       objectSchema({ project: projectProperty, ...choicesProperties }, CHOICES_REQUIRED),
@@ -690,7 +718,7 @@ export function modelMigrationTools(): McpTool[] {
     tool(
       'get_model_migration',
       'Get model migration',
-      'Returns one model migration in a Roark project. While status is PENDING or RUNNING, run says where it is: its stage, calls started and ended per stage and per model, and what it has spent against spendCapUsdMicros; ask again every minute or so until it ends. Once COMPLETED, result has the verdict, each part of the pipeline with its figures, and the open questions only the customer can answer, with answer_model_migration_question or in the Roark app; decisions has the answers given and the verdict they make, and run.answerRerunAnswers the answers whose re-run a confirmed cost starts now. result.downloads lists the files the result page offers; get_model_migration_download gives a link to one. After a re-run an answer started, the migration is COMPLETED again whether or not its result was kept: a new result.resultVersion means it was; an answer whose rerun.notKeptReason is set means it was not, and the earlier result stands. A run that stopped at its cap or time limit, was stopped, or failed can be continued when run.canContinue is true, or finished with what it has when run.canFinish is true. An imported result has run null.' +
+      'Returns one model migration in a Roark project. While status is PENDING or RUNNING, run says where it is: its stage (after a continue, run.catchingUpTo names the stage it is catching up to while it goes back through stages already done), calls started and ended per stage and per model, and what it has spent against spendCapUsdMicros; ask again every minute or so until it ends. Once COMPLETED, result has the verdict, each part of the pipeline with its figures, and the open questions only the customer can answer, with answer_model_migration_question or in the Roark app; decisions has the answers given and the verdict they make, and run.answerRerunAnswers the answers whose re-run a confirmed cost starts now. result.downloads lists the files the result page offers; get_model_migration_download gives a link to one. After a re-run an answer started, the migration is COMPLETED again whether or not its result was kept: a new result.resultVersion means it was; an answer whose rerun.notKeptReason is set means it was not, and the earlier result stands. A run that stopped at its cap or time limit, was stopped, or failed can be continued when run.canContinue is true, or finished with what it has when run.canFinish is true. An imported result has run null.' +
         FLAGS_NOTE,
       objectSchema({ project: projectProperty, migrationId: migrationIdProperty }, ['migrationId']),
       schemas.migration,
