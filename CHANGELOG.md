@@ -1,5 +1,12 @@
 # Changelog
 
+## [6.97.0](https://github.com/roarkhq/mcp-roark-analytics/compare/v6.96.0...v6.97.0) (2026-12-21)
+
+
+### Features
+
+* **mcp:** say why a model migration stopped at its time limit, and how long a run takes ([#527](https://github.com/roarkhq/mcp-roark-analytics/issues/527)) ([6928d1d](https://github.com/roarkhq/mcp-roark-analytics/commit/6928d1db5c0b59d9053e96b3c6563d851041b677))
+
 ## [6.96.0](https://github.com/roarkhq/mcp-roark-analytics/compare/v6.95.0...v6.96.0) (2026-12-20)
 
 
