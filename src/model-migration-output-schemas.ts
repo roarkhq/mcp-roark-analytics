@@ -58,7 +58,7 @@ const replaySet = object('A set of recorded requests and what the check of its f
     'Set while AWAITING_UPLOAD. The set is checked only once submit_replay_set is called, even after its file has arrived. null for any other status.',
     {
       fileReceived: nullableBoolean(
-        'Whether a file of the declared size has reached the upload link. null in list_replay_sets, which does not look.',
+        'Whether a file of the declared size has reached the upload link. null in list_replay_sets, which does not look, and when storage could not be checked.',
       ),
       nextStep: string('What the set still needs, in words.'),
     },
@@ -114,7 +114,7 @@ const migrationDetail = object('A model migration with its run and its result.',
     {
       stage: nullableString('Where the run is. null until it has begun its first stage.'),
       catchingUpTo: nullableString(
-        'Set after a continue while the run goes back through the stages it had already been through, up to the stage it was in when it was continued: the stage named here. Those stages send no call already paid for, so stage can read an earlier stage for some minutes while nothing starts over. null otherwise.',
+        'Set after a continue while the run goes back through the stages it had already been through, up to the stage it was in when it was continued: the stage named here. Those stages send again only the calls that had not answered, so stage can read an earlier stage for some minutes while nothing starts over. null otherwise.',
       ),
       replaySetId: nullableString('The replay set the run replays.'),
       spendCapUsdMicros: nullableUsd('The cap. The run stops at it with what it has.'),

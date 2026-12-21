@@ -923,7 +923,7 @@ export function modelMigrationTools(): McpTool[] {
     tool(
       'continue_model_migration',
       'Continue model migration',
-      'Carries on a model migration that stopped at its spending cap or time limit, was stopped, or failed, when run.canContinue is true. What it has done is kept and not paid for twice. It makes more paid calls at the model providers, so confirm the cap with the customer. For a run that stopped at its time limit, run.timeLimitStop.continueAtMostUsdMicros is the most continuing with the same cap costs. When run.resultOnlyFrom is set, it only writes the result from the answers it has: it makes no call, charges nothing and keeps its cap, so leave spendCapUsdMicros out.' +
+      'Carries on a model migration that stopped at its spending cap or time limit, was stopped, or failed, when run.canContinue is true. What it has done is kept: calls that had answered are not sent again, only calls the provider had failed. It makes more paid calls at the model providers, so confirm the cap with the customer. For a run that stopped at its time limit, run.timeLimitStop.continueAtMostUsdMicros is the most continuing with the same cap costs. When run.resultOnlyFrom is set, it only writes the result from the answers it has: it makes no call, charges nothing and keeps its cap, so leave spendCapUsdMicros out.' +
         MONEY_NOTE +
         PERSON_NOTE +
         FLAGS_NOTE,
