@@ -1,5 +1,12 @@
 # Changelog
 
+## [6.99.0](https://github.com/roarkhq/mcp-roark-analytics/compare/v6.98.0...v6.99.0) (2026-12-21)
+
+
+### Features
+
+* **model-migration:** Run 4 points: waiting set step, credit note, self hand-over question ([#528](https://github.com/roarkhq/mcp-roark-analytics/issues/528)) ([65bc9f6](https://github.com/roarkhq/mcp-roark-analytics/commit/65bc9f6966a25173e2abe2f07057429f5ece396f))
+
 ## [6.98.0](https://github.com/roarkhq/mcp-roark-analytics/compare/v6.97.0...v6.98.0) (2026-12-21)
 
 
