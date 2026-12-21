@@ -52,7 +52,16 @@ const replaySet = object('A set of recorded requests and what the check of its f
   id: string('Replay set id. estimate_model_migration and start_model_migration take it as replaySetId.'),
   name: string('Set name.'),
   status: string(
-    'AWAITING_UPLOAD: waiting for the file and submit_replay_set. CHECKING: being read; ask again. READY: a migration can use it. REFUSED: it cannot; see refusedReason and issues.',
+    'AWAITING_UPLOAD: waiting for the file and submit_replay_set; awaitingUpload says which. CHECKING: being read; ask again. READY: a migration can use it. REFUSED: it cannot; see refusedReason and issues.',
+  ),
+  awaitingUpload: nullableObject(
+    'Set while AWAITING_UPLOAD. The set is checked only once submit_replay_set is called, even after its file has arrived. null for any other status.',
+    {
+      fileReceived: nullableBoolean(
+        'Whether a file of the declared size has reached the upload link. null in list_replay_sets, which does not look, and when storage could not be checked.',
+      ),
+      nextStep: string('What the set still needs, in words.'),
+    },
   ),
   byteCount: number('File size in bytes.'),
   requestCount: nullableNumber('Requests in the file. null until checked.'),
@@ -74,7 +83,7 @@ const migrationFields = {
   id: string('Model migration id. get_model_migration and the run tools take it as migrationId.'),
   name: string('Migration name.'),
   status: string(
-    'PENDING or RUNNING: under way, ask again. STOPPED_AT_SPEND_CAP or STOPPED_AT_TIME_LIMIT: stopped with what it has; continue or finish it. CANCELLED: stopped by a person. COMPLETED: it has a result. FAILED: see run.failure.',
+    'PENDING or RUNNING: under way, ask again. A run goes on by itself after each 9-hour stretch, with the same cap. STOPPED_AT_SPEND_CAP or STOPPED_AT_TIME_LIMIT: stopped with what it has; continue or finish it. For STOPPED_AT_TIME_LIMIT, run.timeLimitStop says why it stopped, what is done and what continuing costs at most. CANCELLED: stopped by a person. COMPLETED: it has a result. FAILED: see run.failure.',
   ),
   source: string('ROARK for a run Roark made, IMPORTED for a result brought in from elsewhere.'),
   verdict: nullableString('The verdict. null while there is no result.'),
@@ -94,7 +103,7 @@ const callCounts = {
   failedCallCount: number('Calls that still had an error after their retries.'),
   spentUsdMicros: usd('What these calls cost.'),
   estimatedSpentUsdMicros: usd(
-    'Not an estimate of the spend: the part of spentUsdMicros charged at a guess, for calls whose cost was not reported (the answer broke off or went silent, or came back without usage or a price), each at the most it could have cost. 0 when every call reported its cost.',
+    'Usually 0, as it should be: not a forecast of the spend, but the part of spentUsdMicros Roark had to guess, for calls whose cost was not reported (the answer broke off or went silent, or came back without usage or a price), each at the most it could have cost. spentUsdMicros already includes it.',
   ),
 };
 
@@ -104,11 +113,14 @@ const migrationDetail = object('A model migration with its run and its result.',
     'For a run Roark makes: what was asked for, where it is, and what it has spent. null for an imported result.',
     {
       stage: nullableString('Where the run is. null until it has begun its first stage.'),
+      catchingUpTo: nullableString(
+        'Set after a continue while the run goes back through the stages it had already been through, up to the stage it was in when it was continued: the stage named here. Those stages send again only the calls that had not answered, so stage can read an earlier stage for some minutes while nothing starts over. null otherwise.',
+      ),
       replaySetId: nullableString('The replay set the run replays.'),
       spendCapUsdMicros: nullableUsd('The cap. The run stops at it with what it has.'),
       spentUsdMicros: usd('What the run has cost so far.'),
       estimatedSpentUsdMicros: usd(
-        'Not an estimate of the spend: the part of spentUsdMicros charged at a guess, for calls whose cost was not reported (the answer broke off or went silent, or came back without usage or a price), each at the most it could have cost. 0 when every call reported its cost.',
+        'Usually 0, as it should be: not a forecast of the spend, but the part of spentUsdMicros Roark had to guess, for calls whose cost was not reported (the answer broke off or went silent, or came back without usage or a price), each at the most it could have cost. spentUsdMicros already includes it. The forecast is estimateAtStart.',
       ),
       estimateAtStart: nullableObject('The totals of the estimate the run was started on.'),
       canContinue: boolean('Whether continue_model_migration carries the run on.'),
@@ -116,6 +128,28 @@ const migrationDetail = object('A model migration with its run and its result.',
         'Whether finish_model_migration writes a result from what the run has done, with no more calls.',
       ),
       cannotFinishReason: nullableString('Why a stopped run cannot be finished yet. Continue it instead.'),
+      timeLimitStop: nullableObject(
+        'Set while the status is STOPPED_AT_TIME_LIMIT. A run goes on by itself after each 9-hour stretch, with the same cap; reason says why this one stopped instead. Show message to the customer, then continue or finish it as they choose.',
+        {
+          reason: nullableString(
+            'Why it did not go on by itself. CONTINUED_MOST_TIMES: it had already gone on by itself automaticContinuesMax times. FINISH_REQUESTED: a member asked it to finish. RUNS_PAUSED: Roark paused runs for maintenance. CREDIT_NOT_HELD: the credit for the rest of its cap could not be held. BILLING_NOT_SETTLED: what it had spent could not be charged yet. null when no reason was kept: a run from before runs went on by themselves, a re-run, a run with nothing left under its cap, or one whose carry-on did not complete.',
+          ),
+          segmentHours: number('How long one stretch of a run lasts: 9 hours.'),
+          automaticContinueCount: number('How many times the run has gone on by itself after a stretch.'),
+          automaticContinuesMax: number('The most times a run goes on by itself before it stops.'),
+          stoppedIn: nullableString('The stage it stopped in.'),
+          doneStages: array(
+            'The stages it finished, in the order it ran them. What they found is kept.',
+            string('A stage, such as CONTROL_AND_SWEEP or SIMULATION.'),
+          ),
+          continueAtMostUsdMicros: nullableUsd(
+            'The most continuing with the same cap costs: the cap less what the run has spent. null for a run with no cap.',
+          ),
+          message: string(
+            'All of this in plain words, to show as it is: where and why it stopped, what is done, what continuing costs at most, and what finishing now gives.',
+          ),
+        },
+      ),
       resultOnlyFrom: nullableString(
         'Set when continue_model_migration and finish_model_migration only write the result from the answers the run has: no call, no charge, the cap kept, and continue needs no spendCapUsdMicros.',
       ),
@@ -173,6 +207,9 @@ const migrationDetail = object('A model migration with its run and its result.',
   result: nullableObject('The result. null while there is none.', {
     phase: string(
       'MEASURED: the settings were compared as they are. REWRITTEN: prompt changes were also written and tested, and at least one was kept. Roark tries them on every run of a project where they are on, without being asked.',
+    ),
+    statusNote: nullableString(
+      'How a run that stopped short stopped, and whether it went on past a stop: carried itself on at its time limit, or was continued by a member. null when it did neither.',
     ),
     evidence: nullableString(
       'What the verdict rests on, which is not always all that ran. RECORDED_REQUESTS_ONLY: replayed recorded requests, and no model is recommended; simulated conversations may still have been played and graded, and verdict.summary then says why none counted. RECORDED_REQUESTS_AND_SIMULATION: they count too. null for an imported result.',
@@ -296,16 +333,33 @@ export const modelMigrationOutputSchemas = {
         "Whether the organization's spendable credit holds totalHighUsdMicros, the top of the estimate and the cap to start with: start_model_migration with a cap the credit does not hold is refused for credit. It does not answer for a lower cap: false means only that the top is more than the credit. A yes or no with no amount, for a credential that may start a migration; the balance itself (creditBalanceUsdMicros) needs billing:read. null for any other credential, and while chargeSet is false.",
       ),
       creditNotShownReason: nullableString(
-        'Why creditBalanceUsdMicros and creditCap are null. BILLING_READ_REQUIRED: this credential does not have billing:read. null when they are not withheld.',
+        'Why creditBalanceUsdMicros and creditCap are null. BILLING_READ_REQUIRED: this credential does not have billing:read; creditCoversCap still answers for a credential that may start a migration. null when they are not withheld.',
+      ),
+      handoverToSelfPromptKeys: array(
+        'The agent prompts a simulation plays with a hand-over tool that can name the agent already speaking. Not empty: askTheCustomer asks what the platform does then, for platformAnswers.handoverToSelf on start_model_migration. Empty when the run would not simulate.',
+        string('A prompt key.'),
       ),
       replaySetCheckOutOfDate: boolean(
         'The set was checked by an earlier version of the check and could not be checked again: its file is gone, or a migration has used it. What this estimate counts may be out of date. Upload the file again for a current check.',
       ),
+      duration: nullableObject(
+        'Roughly how long a run with these choices takes, from the calls each included stage makes. A guide, not a limit: simulation and the stages counted at their most vary from run to run. Tell the customer before a start. null when the estimate counts no call.',
+        {
+          lowSeconds: number('The shorter end of how long a run of this size takes.'),
+          highSeconds: number('The longer end of how long a run of this size takes.'),
+          segmentSeconds: number(
+            'How long one stretch of a run lasts (9 hours). A longer run goes on by itself after each stretch, with the same cap, up to 3 times; see run.timeLimitStop on get_model_migration.',
+          ),
+        },
+      ),
     }),
     {
       askTheCustomer: array(
-        'What only the customer can say before a start, one question each. Put each to the customer and send their answers on start_model_migration in simulationAnswers and namedModels. Empty: nothing to ask.',
+        'What only the customer can say before a start, one question each. Put each to the customer and send their answers on start_model_migration in simulationAnswers, namedModels and platformAnswers.handoverToSelf, as each question says. Empty: nothing to ask.',
         string('One question, with how to send its answer.'),
+      ),
+      creditNote: nullableString(
+        "Whether the organization's credit covers the cap to start with, or what to do when this credential cannot tell, in words to pass on. null while chargeSet is false, and when the estimate has no top to check.",
       ),
     },
   ),
