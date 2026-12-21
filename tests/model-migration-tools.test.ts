@@ -360,6 +360,7 @@ describe('model migration tools: what they return', () => {
     expect(steps).toContain(REPLAY_SET_ID);
     expect(steps).toMatch(/uploaded in the Roark app/);
     expect(steps).toMatch(/15 minutes/);
+    expect(steps).toMatch(/make a new set: a set gets no second link/);
   });
 
   it('create_replay_set fills in a placeholder path when none is given', async () => {
@@ -1096,6 +1097,9 @@ describe('model migration tools: what the customer is asked before a start', () 
     expect(cannotTell).toMatch(/cannot tell/);
     expect(cannotTell).toMatch(/billing:read/);
     expect(await noteOf({ chargeSet: false, creditCoversCap: null })).toBeNull();
+    expect(
+      await noteOf({ creditCoversCap: null, creditNotShownReason: null, totalHighUsdMicros: null }),
+    ).toBeNull();
   });
 
   it('estimate_model_migration has nothing to ask when the estimate asks nothing', async () => {

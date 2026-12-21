@@ -389,7 +389,7 @@ const withUploadSteps = (response: unknown, filePath: string): unknown => {
       `Send the whole file in one ${method} to upload.url with exactly upload.headers, before upload.expiresAt (15 minutes). curlCommand does that from a shell; curl sets Content-Length from the file, and a file that is not exactly byteCount bytes is refused. A client without a shell cannot send the file: give the command to the user to run.`,
       `Then call submit_replay_set with replaySetId ${replaySetId ?? 'replaySet.id'}: a successful PUT does not check the set, and it stays AWAITING_UPLOAD until it is submitted. Then call get_replay_set until its status is READY or REFUSED.`,
       'Instead of this link, the file can be uploaded in the Roark app on the Model migrations page. A set uploaded there is in the same project, and list_replay_sets shows it here.',
-      'A set whose file is not submitted within an hour is removed.',
+      'A set whose file is not submitted within an hour is removed. If upload.expiresAt passes before the file is sent, make a new set: a set gets no second link.',
     ],
   };
 };
@@ -451,9 +451,11 @@ export const customerQuestionsOf = (estimate: Record<string, unknown>): string[]
 export const creditNoteOf = (estimate: Record<string, unknown>): string | null => {
   if (estimate['chargeSet'] === false) return null;
   if (estimate['creditCoversCap'] === true)
-    return "The organization's credit covers totalHighUsdMicros, so a start with that cap or a lower one is not refused for credit.";
+    return "The organization's credit covers totalHighUsdMicros now, so a start with that cap or a lower one should not be refused for credit.";
   if (estimate['creditCoversCap'] === false)
     return "The organization's credit does not cover totalHighUsdMicros. start_model_migration refuses a cap the credit does not cover, and says so: try a lower cap, or the customer adds credit under Billing in the Roark app.";
+  // Null without a reason: the estimate has no top to hold, and its problems say why.
+  if (estimate['creditNotShownReason'] !== 'BILLING_READ_REQUIRED') return null;
   return 'This credential cannot tell whether the credit covers the cap. start_model_migration refuses a cap the credit does not cover, and says so. To see the balance first, use a key with billing:read, or open Billing in the Roark app.';
 };
 

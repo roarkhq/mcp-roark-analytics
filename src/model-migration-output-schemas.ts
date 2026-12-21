@@ -314,7 +314,7 @@ export const modelMigrationOutputSchemas = {
         'Why creditBalanceUsdMicros and creditCap are null. BILLING_READ_REQUIRED: this credential does not have billing:read; creditCoversCap still answers for a credential that may start a migration. null when they are not withheld.',
       ),
       handoverToSelfPromptKeys: array(
-        'The compared agent prompts with a hand-over tool that can name the agent already speaking. Not empty: askTheCustomer asks what the platform does then, for platformAnswers.handoverToSelf on start_model_migration. Empty when the run would not simulate.',
+        'The agent prompts a simulation plays with a hand-over tool that can name the agent already speaking. Not empty: askTheCustomer asks what the platform does then, for platformAnswers.handoverToSelf on start_model_migration. Empty when the run would not simulate.',
         string('A prompt key.'),
       ),
       replaySetCheckOutOfDate: boolean(
@@ -327,7 +327,7 @@ export const modelMigrationOutputSchemas = {
         string('One question, with how to send its answer.'),
       ),
       creditNote: nullableString(
-        "Whether the organization's credit covers the cap to start with, or what to do when this credential cannot tell, in words to pass on. null while chargeSet is false.",
+        "Whether the organization's credit covers the cap to start with, or what to do when this credential cannot tell, in words to pass on. null while chargeSet is false, and when the estimate has no top to check.",
       ),
     },
   ),
