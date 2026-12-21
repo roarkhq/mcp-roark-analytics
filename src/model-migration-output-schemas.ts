@@ -52,7 +52,16 @@ const replaySet = object('A set of recorded requests and what the check of its f
   id: string('Replay set id. estimate_model_migration and start_model_migration take it as replaySetId.'),
   name: string('Set name.'),
   status: string(
-    'AWAITING_UPLOAD: waiting for the file and submit_replay_set. CHECKING: being read; ask again. READY: a migration can use it. REFUSED: it cannot; see refusedReason and issues.',
+    'AWAITING_UPLOAD: waiting for the file and submit_replay_set; awaitingUpload says which. CHECKING: being read; ask again. READY: a migration can use it. REFUSED: it cannot; see refusedReason and issues.',
+  ),
+  awaitingUpload: nullableObject(
+    'Set while AWAITING_UPLOAD. The set is checked only once submit_replay_set is called, even after its file has arrived. null for any other status.',
+    {
+      fileReceived: nullableBoolean(
+        'Whether a file of the declared size has reached the upload link. null in list_replay_sets, which does not look, and when storage could not be checked.',
+      ),
+      nextStep: string('What the set still needs, in words.'),
+    },
   ),
   byteCount: number('File size in bytes.'),
   requestCount: nullableNumber('Requests in the file. null until checked.'),
@@ -94,7 +103,7 @@ const callCounts = {
   failedCallCount: number('Calls that still had an error after their retries.'),
   spentUsdMicros: usd('What these calls cost.'),
   estimatedSpentUsdMicros: usd(
-    'Not an estimate of the spend: the part of spentUsdMicros charged at a guess, for calls whose cost was not reported (the answer broke off or went silent, or came back without usage or a price), each at the most it could have cost. 0 when every call reported its cost.',
+    'Usually 0, as it should be: not a forecast of the spend, but the part of spentUsdMicros Roark had to guess, for calls whose cost was not reported (the answer broke off or went silent, or came back without usage or a price), each at the most it could have cost. spentUsdMicros already includes it.',
   ),
 };
 
@@ -104,11 +113,14 @@ const migrationDetail = object('A model migration with its run and its result.',
     'For a run Roark makes: what was asked for, where it is, and what it has spent. null for an imported result.',
     {
       stage: nullableString('Where the run is. null until it has begun its first stage.'),
+      catchingUpTo: nullableString(
+        'Set after a continue while the run goes back through the stages it had already been through, up to the stage it was in when it was continued: the stage named here. Those stages send again only the calls that had not answered, so stage can read an earlier stage for some minutes while nothing starts over. null otherwise.',
+      ),
       replaySetId: nullableString('The replay set the run replays.'),
       spendCapUsdMicros: nullableUsd('The cap. The run stops at it with what it has.'),
       spentUsdMicros: usd('What the run has cost so far.'),
       estimatedSpentUsdMicros: usd(
-        'Not an estimate of the spend: the part of spentUsdMicros charged at a guess, for calls whose cost was not reported (the answer broke off or went silent, or came back without usage or a price), each at the most it could have cost. 0 when every call reported its cost.',
+        'Usually 0, as it should be: not a forecast of the spend, but the part of spentUsdMicros Roark had to guess, for calls whose cost was not reported (the answer broke off or went silent, or came back without usage or a price), each at the most it could have cost. spentUsdMicros already includes it. The forecast is estimateAtStart.',
       ),
       estimateAtStart: nullableObject('The totals of the estimate the run was started on.'),
       canContinue: boolean('Whether continue_model_migration carries the run on.'),
@@ -195,6 +207,9 @@ const migrationDetail = object('A model migration with its run and its result.',
   result: nullableObject('The result. null while there is none.', {
     phase: string(
       'MEASURED: the settings were compared as they are. REWRITTEN: prompt changes were also written and tested, and at least one was kept. Roark tries them on every run of a project where they are on, without being asked.',
+    ),
+    statusNote: nullableString(
+      'How a run that stopped short stopped, and whether it went on past a stop: carried itself on at its time limit, or was continued by a member. null when it did neither.',
     ),
     evidence: nullableString(
       'What the verdict rests on, which is not always all that ran. RECORDED_REQUESTS_ONLY: replayed recorded requests, and no model is recommended; simulated conversations may still have been played and graded, and verdict.summary then says why none counted. RECORDED_REQUESTS_AND_SIMULATION: they count too. null for an imported result.',
@@ -318,7 +333,11 @@ export const modelMigrationOutputSchemas = {
         "Whether the organization's spendable credit holds totalHighUsdMicros, the top of the estimate and the cap to start with: start_model_migration with a cap the credit does not hold is refused for credit. It does not answer for a lower cap: false means only that the top is more than the credit. A yes or no with no amount, for a credential that may start a migration; the balance itself (creditBalanceUsdMicros) needs billing:read. null for any other credential, and while chargeSet is false.",
       ),
       creditNotShownReason: nullableString(
-        'Why creditBalanceUsdMicros and creditCap are null. BILLING_READ_REQUIRED: this credential does not have billing:read. null when they are not withheld.',
+        'Why creditBalanceUsdMicros and creditCap are null. BILLING_READ_REQUIRED: this credential does not have billing:read; creditCoversCap still answers for a credential that may start a migration. null when they are not withheld.',
+      ),
+      handoverToSelfPromptKeys: array(
+        'The agent prompts a simulation plays with a hand-over tool that can name the agent already speaking. Not empty: askTheCustomer asks what the platform does then, for platformAnswers.handoverToSelf on start_model_migration. Empty when the run would not simulate.',
+        string('A prompt key.'),
       ),
       replaySetCheckOutOfDate: boolean(
         'The set was checked by an earlier version of the check and could not be checked again: its file is gone, or a migration has used it. What this estimate counts may be out of date. Upload the file again for a current check.',
@@ -336,8 +355,11 @@ export const modelMigrationOutputSchemas = {
     }),
     {
       askTheCustomer: array(
-        'What only the customer can say before a start, one question each. Put each to the customer and send their answers on start_model_migration in simulationAnswers and namedModels. Empty: nothing to ask.',
+        'What only the customer can say before a start, one question each. Put each to the customer and send their answers on start_model_migration in simulationAnswers, namedModels and platformAnswers.handoverToSelf, as each question says. Empty: nothing to ask.',
         string('One question, with how to send its answer.'),
+      ),
+      creditNote: nullableString(
+        "Whether the organization's credit covers the cap to start with, or what to do when this credential cannot tell, in words to pass on. null while chargeSet is false, and when the estimate has no top to check.",
       ),
     },
   ),
