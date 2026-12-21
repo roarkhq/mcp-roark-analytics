@@ -1,5 +1,16 @@
 # Changelog
 
+## [4.44.16](https://github.com/roarkhq/mcp-roark-analytics/compare/v4.44.15...v4.44.16) (2026-12-21)
+
+
+### Features
+
+* **mcp:** `get_model_migration` says why a run stopped at its time limit (`run.timeLimitStop`: reason, stage, stages done, what continuing costs at most, and a message to show) and how a run that stopped short went on (`run.statusNote`)
+* **mcp:** `estimate_model_migration` gives a rough run length (`duration`), a `creditNote` in words, and `handoverToSelfPromptKeys`, and asks what the platform does when an agent hands over to itself
+* **mcp:** `create_replay_set` says a PUT alone does not check the set and to make a new set once the upload link runs out; `get_replay_set` gives `awaitingUpload` (`fileReceived`, `nextStep`)
+* **mcp:** after a continue, `run.catchingUpTo` names the stage the run is catching up to; `continue_model_migration` says calls that had answered are not sent again, only calls the provider had failed
+* **mcp:** `estimatedSpentUsdMicros` says that 0 is expected
+
 ## [4.44.15](https://github.com/roarkhq/mcp-roark-analytics/compare/v4.44.14...v4.44.15) (2026-12-20)
 
 
