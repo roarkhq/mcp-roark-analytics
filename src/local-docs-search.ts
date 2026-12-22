@@ -7288,13 +7288,14 @@ const EMBEDDED_METHODS: MethodEntry[] = [
     endpoint: '/v1/tool/{toolId}',
     httpMethod: 'delete',
     summary: 'Delete a tool',
-    description: 'Deletes a tool no agent version uses. A tool an agent version uses returns 409.',
+    description:
+      "Deletes a tool. Past calls keep its name and results, and its name can be used again. Returns 409 while an agent that can still run the tool uses it: the agent's draft, live or earlier published versions, or a version still finishing calls. A deleted agent or a discarded draft does not count.",
     stainlessPath: '(resource) tool > (method) delete',
     qualified: 'client.tool.delete',
     params: ['toolId: string;'],
     response: '{ data: { id: string; deleted: true; }; }',
     markdown:
-      "## delete\n\n`client.tool.delete(toolId: string): { data: object; }`\n\n**delete** `/v1/tool/{toolId}`\n\nDeletes a tool no agent version uses. A tool an agent version uses returns 409.\n\n### Parameters\n\n- `toolId: string`\n\n### Returns\n\n- `{ data: { id: string; deleted: true; }; }`\n\n  - `data: { id: string; deleted: true; }`\n\n### Example\n\n```typescript\nimport Roark from '@roarkanalytics/sdk';\n\nconst client = new Roark();\n\nconst tool = await client.tool.delete('182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e');\n\nconsole.log(tool);\n```",
+      "## delete\n\n`client.tool.delete(toolId: string): { data: object; }`\n\n**delete** `/v1/tool/{toolId}`\n\nDeletes a tool. Past calls keep its name and results, and its name can be used again. Returns 409 while an agent that can still run the tool uses it: the agent's draft, live or earlier published versions, or a version still finishing calls. A deleted agent or a discarded draft does not count.\n\n### Parameters\n\n- `toolId: string`\n\n### Returns\n\n- `{ data: { id: string; deleted: true; }; }`\n\n  - `data: { id: string; deleted: true; }`\n\n### Example\n\n```typescript\nimport Roark from '@roarkanalytics/sdk';\n\nconst client = new Roark();\n\nconst tool = await client.tool.delete('182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e');\n\nconsole.log(tool);\n```",
     perLanguage: {
       typescript: {
         method: 'client.tool.delete',
