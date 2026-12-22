@@ -103,7 +103,7 @@ const callCounts = {
   failedCallCount: number('Calls that still had an error after their retries.'),
   spentUsdMicros: usd('What these calls cost.'),
   estimatedSpentUsdMicros: usd(
-    'Usually 0, as it should be: not a forecast of the spend, but the part of spentUsdMicros Roark had to guess, for calls whose cost was not reported (the answer broke off or went silent, or came back without usage or a price), each at the most it could have cost. spentUsdMicros already includes it.',
+    'The part of spentUsdMicros charged at what was held for a call, because the provider returned no usage or price for it: its answer broke off or went silent, or came back without them. 0 when every call reported its usage, which is the usual case. spentUsdMicros already includes it.',
   ),
 };
 
@@ -112,15 +112,20 @@ const migrationDetail = object('A model migration with its run and its result.',
   run: nullableObject(
     'For a run Roark makes: what was asked for, where it is, and what it has spent. null for an imported result.',
     {
-      stage: nullableString('Where the run is. null until it has begun its first stage.'),
+      stage: nullableString(
+        'Where the run is. After a continue, while it goes back through the stages it had already done, the stage it was in when it was continued, which catchingUpTo also names. null until it has begun its first stage.',
+      ),
       catchingUpTo: nullableString(
-        'Set after a continue while the run goes back through the stages it had already been through, up to the stage it was in when it was continued: the stage named here. Those stages send again only the calls that had not answered, so stage can read an earlier stage for some minutes while nothing starts over. null otherwise.',
+        'Set after a continue while the run goes back through the stages it had already done, up to the stage it was in when it was continued: the stage named here, which stage reads too. Those stages send again only the calls that had not answered, so the run is catching up on finished work for some minutes, not starting over: tell the customer so. null otherwise.',
+      ),
+      platformAnswers: nullableObject(
+        'What is known about the platform, as the start took it. silenceFallback is not asked and is always NOT_KNOWN: nothing in a run uses it.',
       ),
       replaySetId: nullableString('The replay set the run replays.'),
       spendCapUsdMicros: nullableUsd('The cap. The run stops at it with what it has.'),
       spentUsdMicros: usd('What the run has cost so far.'),
       estimatedSpentUsdMicros: usd(
-        'Usually 0, as it should be: not a forecast of the spend, but the part of spentUsdMicros Roark had to guess, for calls whose cost was not reported (the answer broke off or went silent, or came back without usage or a price), each at the most it could have cost. spentUsdMicros already includes it. The forecast is estimateAtStart.',
+        'The part of spentUsdMicros charged at what was held for a call, because the provider returned no usage or price for it: its answer broke off or went silent, or came back without them. 0 when every call reported its usage, which is the usual case. It is not a forecast of the spend, which is estimateAtStart, and spentUsdMicros already includes it.',
       ),
       estimateAtStart: nullableObject('The totals of the estimate the run was started on.'),
       canContinue: boolean('Whether continue_model_migration carries the run on.'),
@@ -333,7 +338,7 @@ export const modelMigrationOutputSchemas = {
         "Whether the organization's spendable credit holds totalHighUsdMicros, the top of the estimate and the cap to start with: start_model_migration with a cap the credit does not hold is refused for credit. It does not answer for a lower cap: false means only that the top is more than the credit. A yes or no with no amount, for a credential that may start a migration; the balance itself (creditBalanceUsdMicros) needs billing:read. null for any other credential, and while chargeSet is false.",
       ),
       creditNotShownReason: nullableString(
-        'Why creditBalanceUsdMicros and creditCap are null. BILLING_READ_REQUIRED: this credential does not have billing:read; creditCoversCap still answers for a credential that may start a migration. null when they are not withheld.',
+        "Why creditBalanceUsdMicros and creditCap are null. BILLING_READ_REQUIRED: this credential does not have billing:read; creditCoversCap still answers for a credential that may start a migration. The balance itself is on the Billing page of the organization's settings in the Roark app, for the organization's Owners and Admins and members given billing access. null when they are not withheld.",
       ),
       handoverToSelfPromptKeys: array(
         'The agent prompts a simulation plays with a hand-over tool that can name the agent already speaking. Not empty: askTheCustomer asks what the platform does then, for platformAnswers.handoverToSelf on start_model_migration. Empty when the run would not simulate.',
