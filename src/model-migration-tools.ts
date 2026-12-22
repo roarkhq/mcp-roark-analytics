@@ -624,7 +624,7 @@ const choicesProperties = {
         type: 'string' as const,
         enum: [...HANDOVER_TO_SELF_ANSWERS],
         description:
-          'Optional. What the platform does when an agent hands the conversation over to the agent already speaking. CARRIES_ON: the agent is told and carries on. REFUSED: the hand-over is refused. Only simulated conversations use it, and the estimate ignores it; askTheCustomer asks it when the recordings have such a hand-over. Left out or NOT_KNOWN: a setting whose simulated conversations had one is held back, and the result asks the customer. Ask them only if they know; do not guess.',
+          'Optional. What the platform does when an agent hands the conversation over to the agent already speaking. CARRIES_ON: the agent is told and carries on. REFUSED: the hand-over is refused. Only simulated conversations use it, and only as sent on start_model_migration: the estimate does not use it. askTheCustomer asks it when the recordings have such a hand-over, unless it was sent on estimate_model_migration. Left out or NOT_KNOWN: a setting whose simulated conversations had one is held back, and the result asks the customer. Ask them only if they know; do not guess.',
       },
     },
     required: ['apiFamilyMayChange', 'reasoningEffortPerPrompt'],
