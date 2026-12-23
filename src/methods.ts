@@ -329,6 +329,18 @@ export const sdkMethods: SdkMethod[] = [
     httpPath: '/v1/metric/policies/{policyId}',
   },
   {
+    clientCallName: 'client.voiceCompliance.update',
+    fullyQualifiedName: 'voiceCompliance.update',
+    httpMethod: 'put',
+    httpPath: '/v1/voice-compliance',
+  },
+  {
+    clientCallName: 'client.voiceCompliance.get',
+    fullyQualifiedName: 'voiceCompliance.get',
+    httpMethod: 'get',
+    httpPath: '/v1/voice-compliance',
+  },
+  {
     clientCallName: 'client.metricCollectionJob.create',
     fullyQualifiedName: 'metricCollectionJob.create',
     httpMethod: 'post',
