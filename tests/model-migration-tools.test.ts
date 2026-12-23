@@ -1100,6 +1100,26 @@ describe('model migration tools: what the customer is asked before a start', () 
     expect([check.valid, check.errorMessage]).toEqual([true, undefined]);
   });
 
+  it.each(['CARRIES_ON', 'REFUSED', 'NOT_KNOWN'])(
+    'estimate_model_migration does not ask about a hand-over to self once it was sent %s',
+    async (answer) => {
+      const withSelf = { data: { ...estimate.data, handoverToSelfPromptKeys: ['loans-agent'] } };
+      const platformAnswers = {
+        ...(choices['platformAnswers'] as Record<string, unknown>),
+        handoverToSelf: answer,
+      };
+      const { result, seen } = await run(
+        'estimate_model_migration',
+        { ...choices, platformAnswers },
+        { body: withSelf },
+      );
+
+      expect(seen[0]?.body).toMatchObject({ platformAnswers: { handoverToSelf: answer } });
+      const asked = (result.structuredContent as { askTheCustomer: string[] }).askTheCustomer;
+      expect(asked.some((question) => question.includes('hand the conversation over'))).toBe(false);
+    },
+  );
+
   it('estimate_model_migration says in creditNote whether the credit covers the cap, never the amount', async () => {
     const noteOf = async (data: Record<string, unknown>) => {
       const { result } = await run('estimate_model_migration', choices, {
@@ -1115,7 +1135,9 @@ describe('model migration tools: what the customer is asked before a start', () 
     );
     const cannotTell = await noteOf({ creditCoversCap: null, creditNotShownReason: 'BILLING_READ_REQUIRED' });
     expect(cannotTell).toMatch(/cannot tell/);
-    expect(cannotTell).toMatch(/billing:read/);
+    expect(cannotTell).toMatch(/Owners and Admins/);
+    expect(cannotTell).toMatch(/Billing page of the organization's settings/);
+    expect(cannotTell).not.toMatch(/billing:read/);
     expect(await noteOf({ chargeSet: false, creditCoversCap: null })).toBeNull();
     expect(
       await noteOf({ creditCoversCap: null, creditNotShownReason: null, totalHighUsdMicros: null }),
