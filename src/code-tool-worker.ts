@@ -161,6 +161,8 @@ const fuse = new Fuse(
     'client.metricPolicy.getByID',
     'client.metricPolicy.list',
     'client.metricPolicy.update',
+    'client.voiceCompliance.get',
+    'client.voiceCompliance.update',
     'client.metricCollectionJob.cancel',
     'client.metricCollectionJob.create',
     'client.metricCollectionJob.estimate',
