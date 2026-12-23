@@ -1838,6 +1838,67 @@ const EMBEDDED_METHODS: MethodEntry[] = [
     },
   },
   {
+    name: 'get',
+    endpoint: '/v1/voice-compliance',
+    httpMethod: 'get',
+    summary: 'Get voice compliance jurisdictions',
+    description:
+      'Returns the jurisdictions the Voice AI Compliance checks apply on this project, and every jurisdiction that can be selected with the rules it adds.',
+    stainlessPath: '(resource) voiceCompliance > (method) get',
+    qualified: 'client.voiceCompliance.get',
+    response:
+      "{ data: { availableJurisdictions: { code: string; kind: 'COUNTRY' | 'STATE' | 'REGION'; name: string; parentCode: string; rules: object[]; }[]; disclaimer: string; isDefault: boolean; jurisdictions: string[]; projectId: string; rulesReviewedOn: string; }; }",
+    markdown:
+      "## get\n\n`client.voiceCompliance.get(): { data: object; }`\n\n**get** `/v1/voice-compliance`\n\nReturns the jurisdictions the Voice AI Compliance checks apply on this project, and every jurisdiction that can be selected with the rules it adds.\n\n### Returns\n\n- `{ data: { availableJurisdictions: { code: string; kind: 'COUNTRY' | 'STATE' | 'REGION'; name: string; parentCode: string; rules: object[]; }[]; disclaimer: string; isDefault: boolean; jurisdictions: string[]; projectId: string; rulesReviewedOn: string; }; }`\n\n  - `data: { availableJurisdictions: { code: string; kind: 'COUNTRY' | 'STATE' | 'REGION'; name: string; parentCode: string; rules: { callingWindow: object; check: 'AI_DISCLOSURE' | 'RECORDING_NOTICE' | 'CALLER_IDENTIFICATION' | 'OPT_OUT' | 'CALLING_HOURS'; direction: 'ANY' | 'OUTBOUND'; effectiveFrom: string; key: string; note: string; requirement: string; sources: object[]; summary: string; trigger: 'PROACTIVE' | 'ON_REQUEST'; }[]; }[]; disclaimer: string; isDefault: boolean; jurisdictions: string[]; projectId: string; rulesReviewedOn: string; }`\n\n### Example\n\n```typescript\nimport Roark from '@roarkanalytics/sdk';\n\nconst client = new Roark();\n\nconst voiceCompliance = await client.voiceCompliance.get();\n\nconsole.log(voiceCompliance);\n```",
+    perLanguage: {
+      typescript: {
+        method: 'client.voiceCompliance.get',
+        example:
+          "import Roark from '@roarkanalytics/sdk';\n\nconst client = new Roark({\n  bearerToken: process.env['ROARK_API_BEARER_TOKEN'], // This is the default and can be omitted\n});\n\nconst voiceCompliance = await client.voiceCompliance.get();\n\nconsole.log(voiceCompliance.data);",
+      },
+      python: {
+        method: 'voice_compliance.get',
+        example:
+          'import os\nfrom roark_analytics import Roark\n\nclient = Roark(\n    bearer_token=os.environ.get("ROARK_API_BEARER_TOKEN"),  # This is the default and can be omitted\n)\nvoice_compliance = client.voice_compliance.get()\nprint(voice_compliance.data)',
+      },
+      http: {
+        example:
+          'curl https://api.roark.ai/v1/voice-compliance \\\n    -H "Authorization: Bearer $ROARK_API_BEARER_TOKEN"',
+      },
+    },
+  },
+  {
+    name: 'update',
+    endpoint: '/v1/voice-compliance',
+    httpMethod: 'put',
+    summary: 'Set voice compliance jurisdictions',
+    description:
+      'Sets the jurisdictions the Voice AI Compliance checks apply on this project. A state brings in its country. Send null to go back to the default selection.',
+    stainlessPath: '(resource) voiceCompliance > (method) update',
+    qualified: 'client.voiceCompliance.update',
+    params: ['jurisdictions: string[];'],
+    response:
+      "{ data: { availableJurisdictions: { code: string; kind: 'COUNTRY' | 'STATE' | 'REGION'; name: string; parentCode: string; rules: object[]; }[]; disclaimer: string; isDefault: boolean; jurisdictions: string[]; projectId: string; rulesReviewedOn: string; }; }",
+    markdown:
+      "## update\n\n`client.voiceCompliance.update(jurisdictions: string[]): { data: object; }`\n\n**put** `/v1/voice-compliance`\n\nSets the jurisdictions the Voice AI Compliance checks apply on this project. A state brings in its country. Send null to go back to the default selection.\n\n### Parameters\n\n- `jurisdictions: string[]`\n  Jurisdiction codes, such as US, US-CA, CA, EU, GB or AU. A state brings in its country. Null goes back to the default selection.\n\n### Returns\n\n- `{ data: { availableJurisdictions: { code: string; kind: 'COUNTRY' | 'STATE' | 'REGION'; name: string; parentCode: string; rules: object[]; }[]; disclaimer: string; isDefault: boolean; jurisdictions: string[]; projectId: string; rulesReviewedOn: string; }; }`\n\n  - `data: { availableJurisdictions: { code: string; kind: 'COUNTRY' | 'STATE' | 'REGION'; name: string; parentCode: string; rules: { callingWindow: object; check: 'AI_DISCLOSURE' | 'RECORDING_NOTICE' | 'CALLER_IDENTIFICATION' | 'OPT_OUT' | 'CALLING_HOURS'; direction: 'ANY' | 'OUTBOUND'; effectiveFrom: string; key: string; note: string; requirement: string; sources: object[]; summary: string; trigger: 'PROACTIVE' | 'ON_REQUEST'; }[]; }[]; disclaimer: string; isDefault: boolean; jurisdictions: string[]; projectId: string; rulesReviewedOn: string; }`\n\n### Example\n\n```typescript\nimport Roark from '@roarkanalytics/sdk';\n\nconst client = new Roark();\n\nconst voiceCompliance = await client.voiceCompliance.update({ jurisdictions: ['US', 'US-CA'] });\n\nconsole.log(voiceCompliance);\n```",
+    perLanguage: {
+      typescript: {
+        method: 'client.voiceCompliance.update',
+        example:
+          "import Roark from '@roarkanalytics/sdk';\n\nconst client = new Roark({\n  bearerToken: process.env['ROARK_API_BEARER_TOKEN'], // This is the default and can be omitted\n});\n\nconst voiceCompliance = await client.voiceCompliance.update({ jurisdictions: ['US', 'US-CA'] });\n\nconsole.log(voiceCompliance.data);",
+      },
+      python: {
+        method: 'voice_compliance.update',
+        example:
+          'import os\nfrom roark_analytics import Roark\n\nclient = Roark(\n    bearer_token=os.environ.get("ROARK_API_BEARER_TOKEN"),  # This is the default and can be omitted\n)\nvoice_compliance = client.voice_compliance.update(\n    jurisdictions=["US", "US-CA"],\n)\nprint(voice_compliance.data)',
+      },
+      http: {
+        example:
+          'curl https://api.roark.ai/v1/voice-compliance \\\n    -X PUT \\\n    -H \'Content-Type: application/json\' \\\n    -H "Authorization: Bearer $ROARK_API_BEARER_TOKEN" \\\n    -d \'{\n          "jurisdictions": [\n            "US",\n            "US-CA"\n          ]\n        }\'',
+      },
+    },
+  },
+  {
     name: 'list',
     endpoint: '/v1/metric/collection-jobs',
     httpMethod: 'get',
