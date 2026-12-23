@@ -1343,6 +1343,36 @@ export const sdkMethods: SdkMethod[] = [
     httpPath: '/v1/http-request-definition/{definitionId}',
   },
   {
+    clientCallName: 'client.knowledgeBase.create',
+    fullyQualifiedName: 'knowledgeBase.create',
+    httpMethod: 'post',
+    httpPath: '/v1/knowledge-base',
+  },
+  {
+    clientCallName: 'client.knowledgeBase.update',
+    fullyQualifiedName: 'knowledgeBase.update',
+    httpMethod: 'put',
+    httpPath: '/v1/knowledge-base/{id}',
+  },
+  {
+    clientCallName: 'client.knowledgeBase.list',
+    fullyQualifiedName: 'knowledgeBase.list',
+    httpMethod: 'get',
+    httpPath: '/v1/knowledge-base',
+  },
+  {
+    clientCallName: 'client.knowledgeBase.delete',
+    fullyQualifiedName: 'knowledgeBase.delete',
+    httpMethod: 'delete',
+    httpPath: '/v1/knowledge-base/{id}',
+  },
+  {
+    clientCallName: 'client.knowledgeBase.getByID',
+    fullyQualifiedName: 'knowledgeBase.getByID',
+    httpMethod: 'get',
+    httpPath: '/v1/knowledge-base/{id}',
+  },
+  {
     clientCallName: 'client.calendarConnection.create',
     fullyQualifiedName: 'calendarConnection.create',
     httpMethod: 'post',

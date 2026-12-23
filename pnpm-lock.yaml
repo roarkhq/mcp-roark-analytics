@@ -18,8 +18,8 @@ importers:
         specifier: ^1.27.1
         version: 1.30.0(zod@3.25.76)
       '@roarkanalytics/sdk':
-        specifier: ^11.29.0
-        version: 11.29.0
+        specifier: ^11.40.0
+        version: 11.40.0
       '@valtown/deno-http-worker':
         specifier: ^0.0.21
         version: 0.0.21
@@ -581,8 +581,8 @@ packages:
     resolution: {integrity: sha512-SEeaJLb3qBNF/OaXnaR1NmmBbFYk1zC0ZH/52fATcRPLFg/p791YrcyFFy44Bo9sLaGuSuLp5Q6axbb/O+v/RA==}
     engines: {node: ^14.18.0 || >=16.0.0}
 
-  '@roarkanalytics/sdk@11.29.0':
-    resolution: {integrity: sha512-kxznqihSZcTrraSV8eN6WjNbJgdbxVF2vma6AXC1T+E6xFBd8XnwlYKxPUb/2yxG+Ce/QeMClO9BT35QfVTIHw==}
+  '@roarkanalytics/sdk@11.40.0':
+    resolution: {integrity: sha512-VRTlMqK4fa3TUpyFujco9kyh7mjAla6nG/Zk8sefpOZPyH9ZgSHbCtfnnIeydPB+Xsu5P9y5P7F83aehUtsfbg==}
 
   '@sinclair/typebox@0.27.12':
     resolution: {integrity: sha512-hhyNJ+nbR6ZR7pToHvllEFun9TL0sbL+tk/ON75lo+Xas054uez98qRbsuNt7MBCyZKK4+8Yli/OAGZhmfBZ/g==}
@@ -3194,7 +3194,7 @@ snapshots:
 
   '@pkgr/core@0.3.6': {}
 
-  '@roarkanalytics/sdk@11.29.0': {}
+  '@roarkanalytics/sdk@11.40.0': {}
 
   '@sinclair/typebox@0.27.12': {}
 
