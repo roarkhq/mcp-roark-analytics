@@ -1,5 +1,15 @@
 # Changelog
 
+## [4.44.17](https://github.com/roarkhq/mcp-roark-analytics/compare/v4.44.16...v4.44.17) (2026-12-23)
+
+
+### Bug Fixes
+
+* **mcp:** `estimate_model_migration` no longer lists the hand-over-to-self question in `askTheCustomer` once `platformAnswers.handoverToSelf` was sent; the input description says the start is where the run takes it
+* **mcp:** `creditNote`, when this credential cannot tell whether the credit covers the cap, points to the Billing page of the organization's settings instead of a key with billing:read
+* **mcp:** `run.stage` and `run.catchingUpTo` say that after a continue, while the run goes back through stages it had done, both name the stage it was continued in
+* **mcp:** `estimatedSpentUsdMicros` says it is the part of the spend charged at what was held because the provider returned no usage; `run.platformAnswers` says silenceFallback is not asked
+
 ## [4.44.16](https://github.com/roarkhq/mcp-roark-analytics/compare/v4.44.15...v4.44.16) (2026-12-21)
 
 
