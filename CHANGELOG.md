@@ -1,5 +1,17 @@
 # Changelog
 
+## [6.110.0](https://github.com/roarkhq/mcp-roark-analytics/compare/v6.109.0...v6.110.0) (2026-12-23)
+
+
+### Features
+
+* **mcp:** mcp update ([#561](https://github.com/roarkhq/mcp-roark-analytics/issues/561)) ([c5ce132](https://github.com/roarkhq/mcp-roark-analytics/commit/c5ce1329985d5d726caedbc9866b4334c0f1afde))
+
+
+### Bug Fixes
+
+* **model-migration:** no hand-over question once answered; plain credit, stage and spend words ([#542](https://github.com/roarkhq/mcp-roark-analytics/issues/542)) ([b009721](https://github.com/roarkhq/mcp-roark-analytics/commit/b0097211ac553a1af5efb36fd66284b6c9fc47cd))
+
 ## [6.109.0](https://github.com/roarkhq/mcp-roark-analytics/compare/v6.108.1...v6.109.0) (2026-12-23)
 
 
