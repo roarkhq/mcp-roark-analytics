@@ -1,5 +1,12 @@
 # Changelog
 
+## [6.108.1](https://github.com/roarkhq/mcp-roark-analytics/compare/v6.108.0...v6.108.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **deps:** raise the @roarkanalytics/sdk floor to 11.45.0 ([#557](https://github.com/roarkhq/mcp-roark-analytics/issues/557)) ([7ca8e17](https://github.com/roarkhq/mcp-roark-analytics/commit/7ca8e177921442f1eda796800f743a9ed9b57c4b))
+
 ## [6.108.0](https://github.com/roarkhq/mcp-roark-analytics/compare/v6.107.1...v6.108.0) (2026-12-23)
 
 
