@@ -22,7 +22,8 @@ most tests. The flow carries a _brief_ - a few sentences telling the simulated
 customer what they want and what context they bring - and the simulator
 improvises around it. Because the caller reacts rather than recites, it tests
 what an agent does with a conversation rather than whether it survives a fixed
-script.
+script. Improv runs on voice calls only: a run that pairs an improv flow with a
+chat agent is refused, so test a chat agent with scripted flows.
 
 **Scripted** replaces the brief with an exact step graph. Reach for it only when
 the precise turns are under test: IVR and DTMF menus, verbatim compliance
