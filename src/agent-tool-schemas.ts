@@ -4,8 +4,9 @@
 // sent back. Every `satisfies` below checks the names against the SDK's request types: a field the
 // installed SDK does not know fails the typecheck, and so does an SDK floor too old to have it.
 //
-// Provider and model lists are described, not listed as enums: Roark adds to them, and a stale
-// enum here would refuse a value the API takes.
+// The model, transcriber and voice vendors are described, not listed as enums: Roark adds to them,
+// and a stale enum here would refuse a value the API takes. Closed sets, such as who runs the agent,
+// are enums.
 
 import type { Roark } from '@roarkanalytics/sdk';
 
