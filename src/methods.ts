@@ -1115,16 +1115,22 @@ export const sdkMethods: SdkMethod[] = [
     httpPath: '/v1/agent',
   },
   {
-    clientCallName: 'client.agent.build',
-    fullyQualifiedName: 'agent.build',
-    httpMethod: 'post',
-    httpPath: '/v1/agent/build',
+    clientCallName: 'client.agent.delete',
+    fullyQualifiedName: 'agent.delete',
+    httpMethod: 'delete',
+    httpPath: '/v1/agent/{agentId}',
   },
   {
     clientCallName: 'client.agent.getByID',
     fullyQualifiedName: 'agent.getByID',
     httpMethod: 'get',
     httpPath: '/v1/agent/{agentId}',
+  },
+  {
+    clientCallName: 'client.agent.listOptions',
+    fullyQualifiedName: 'agent.listOptions',
+    httpMethod: 'get',
+    httpPath: '/v1/agent/options',
   },
   {
     clientCallName: 'client.agentEndpoint.create',
