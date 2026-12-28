@@ -62,7 +62,8 @@ The name of the one skill to load next.
   Vapi, ElevenLabs, Bland, Leaping, LiveKit, Pipecat, Kore, Google CES). Its
   agents and calls come into Roark on their own.
 - **`register-agent`** - give Roark an agent that is only a phone number, or add
-  a phone endpoint to one. Skip it if the agent already has an endpoint.
+  a phone endpoint to one. Skip it if the agent already has an endpoint. Also
+  creates an agent Roark runs, and changes its prompt, voice, model or tools.
 - **`configure-outbound-dial`** - only when Roark must call your platform's API
   to make the agent dial out. Inbound agents skip it.
 
@@ -138,11 +139,11 @@ The skills' TypeScript examples are `@roarkanalytics/sdk` calls.
 
 - **Claude Code plugin (default).** Connects to Roark's hosted MCP at
   `https://mcp.roark.ai/mcp` and signs in through the browser. It exposes
-  named tools: `list_projects`, `list_agents`, `list_agent_endpoints`,
-  `list_calls`, `get_call`, `get_call_transcript`, `list_call_metrics`,
+  named tools: `list_projects`, `list_agents`, `get_agent`,
+  `list_agent_endpoints`, `list_calls`, `get_call`, `get_call_transcript`, `list_call_metrics`,
   `list_metric_definitions`, `get_simulation_results`, `list_personas`,
   `list_customer_flows`, `list_simulation_environments`, `search_docs`, and the
-  writes `create_agent`, `create_agent_endpoint`, `create_persona`,
+  writes `create_agent`, `update_agent`, `create_agent_endpoint`, `create_persona`,
   `create_customer_flow`, `run_simulation`. Pass `project` on each call
   (`list_projects` returns ids), unless the URL is pinned as `/mcp/<projectId>`.
   It does not run TypeScript.

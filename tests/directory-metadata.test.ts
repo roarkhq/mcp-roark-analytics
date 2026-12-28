@@ -3,7 +3,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/ajv-provider.js';
 import { configureLogger } from '../src/logger';
 import { asResults, setLocalSearch } from '../src/docs-search-tool';
-import { AGENT_IDS_PATTERN } from '../src/directory-tools';
+import { AGENT_IDS_PATTERN, DIRECTORY_SERVER_INSTRUCTIONS } from '../src/directory-tools';
 import type { LocalDocsSearch } from '../src/local-docs-search';
 import { initMcpServer, newMcpServer, selectTools } from '../src/server';
 import { McpRequestContext, McpTool } from '../src/types';
@@ -37,6 +37,44 @@ const pagination = { hasMore: false, nextCursor: null, total: 1 };
 const timestamps = { createdAt: '2026-11-01T10:00:00.000Z', updatedAt: '2026-11-01T10:00:00.000Z' };
 
 const agent = { id: 'a1', name: 'Front desk', description: null, customId: null, ...timestamps };
+const agentId = '11111111-1111-4111-8111-111111111111';
+/** An agent Roark runs, with everything the API returns null for on one it does not. */
+const builtAgent = {
+  ...agent,
+  id: agentId,
+  provider: 'roark',
+  liveVersion: { id: 'v2', versionNumber: 2, publishedAt: '2026-11-01T10:00:00.000Z' },
+  hasDraft: true,
+  prompt: 'You are the front desk.',
+  greeting: null,
+  modalities: ['voice', 'chat'],
+  language: null,
+  stt: { provider: 'DEEPGRAM', model: 'nova-3' },
+  llm: { provider: 'OPENAI', model: 'gpt-4.1' },
+  tts: { provider: 'ELEVENLABS', voiceId: 'voice1', model: 'eleven_flash_v2_5' },
+  tools: [{ toolDefinitionId: 't1', pinnedVersion: null }],
+  knowledgeBases: [{ knowledgeBaseId: 'kb1', pinnedContentHash: null, indexed: true }],
+  settings: { vadStopSecs: null, subAgents: [{ key: 'main', systemPrompt: 'You are the front desk.' }] },
+  draft: { baseVersionId: 'v1', behindLive: true, needsReview: ['greeting'], revision: 3 },
+};
+const connectedAgent = {
+  ...agent,
+  id: agentId,
+  provider: 'custom',
+  liveVersion: null,
+  hasDraft: false,
+  prompt: null,
+  greeting: null,
+  modalities: null,
+  language: null,
+  stt: null,
+  llm: null,
+  tts: null,
+  tools: null,
+  knowledgeBases: null,
+  settings: null,
+  draft: null,
+};
 const endpoint = {
   id: 'e1',
   agentId: 'a1',
@@ -171,7 +209,18 @@ const responses: Record<string, unknown> = {
     ],
     pagination,
   },
-  create_agent: { data: agent },
+  get_agent: { data: builtAgent },
+  create_agent: { data: builtAgent },
+  update_agent: {
+    data: {
+      ...builtAgent,
+      update: {
+        outcome: 'PUBLISHED',
+        changed: ['prompt'],
+        draft: { outcome: 'NEEDS_REVIEW', review: ['greeting'] },
+      },
+    },
+  },
   create_agent_endpoint: { data: endpoint },
   create_persona: { data: persona },
   create_customer_flow: { data: flow },
@@ -212,7 +261,9 @@ const inputs: Record<string, Record<string, unknown>> = {
   list_call_metrics: { callId: 'c1' },
   get_simulation_results: { jobId: 'j1' },
   search_docs: { query: 'create a persona', language: 'typescript' },
+  get_agent: { agentId },
   create_agent: { name: 'Front desk' },
+  update_agent: { agentId, saveAsDraft: false, prompt: 'You are the front desk.' },
   create_agent_endpoint: { agentId: 'a1', value: '+14155550123', direction: 'INCOMING' },
   create_persona: { name: 'Sam', language: 'EN', accent: 'US', gender: 'FEMALE' },
   create_customer_flow: {
@@ -244,6 +295,14 @@ describe('server metadata', () => {
     expect(client.getServerCapabilities()).toMatchObject({ tools: {}, logging: {} });
 
     await client.close();
+  });
+});
+
+describe('directory server instructions', () => {
+  it('say that an agent can be read and changed, live or as a draft', () => {
+    expect(DIRECTORY_SERVER_INSTRUCTIONS).toMatch(/create and update agents/);
+    expect(DIRECTORY_SERVER_INSTRUCTIONS).toMatch(/get_agent/);
+    expect(DIRECTORY_SERVER_INSTRUCTIONS).toMatch(/update_agent .*live or as a draft/);
   });
 });
 
@@ -354,6 +413,22 @@ describe('directory tool output schemas', () => {
       expect([name, check.valid, check.errorMessage]).toEqual([name, true, undefined]);
     },
   );
+
+  it.each(['get_agent', 'create_agent'])('%s accepts an agent Roark does not run', (name) => {
+    const schema = toolByName(tools, name).tool.outputSchema;
+    const check = validator.getValidator(schema as Parameters<typeof validator.getValidator>[0])({
+      data: connectedAgent,
+    });
+    expect([check.valid, check.errorMessage]).toEqual([true, undefined]);
+  });
+
+  it('accepts an update that left the draft alone', () => {
+    const schema = toolByName(tools, 'update_agent').tool.outputSchema;
+    const check = validator.getValidator(schema as Parameters<typeof validator.getValidator>[0])({
+      data: { ...connectedAgent, update: { outcome: 'UPDATED', changed: ['name'], draft: null } },
+    });
+    expect([check.valid, check.errorMessage]).toEqual([true, undefined]);
+  });
 
   it('accepts grouped call metric rows as well as flattened ones', () => {
     const schema = toolByName(tools, 'list_call_metrics').tool.outputSchema;

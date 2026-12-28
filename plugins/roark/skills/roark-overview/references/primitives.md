@@ -33,7 +33,8 @@ webhook ── events (run finished, analysis done, issue opened)
 
 | primitive | SDK resource | you can |
 | --- | --- | --- |
-| agent | `agent` | create, update (name/description only), list, get |
+| agent | `agent` | create, update, delete, list, get. For an agent Roark runs, update also changes its prompt, voice, models, tools and settings (see `register-agent`) |
+| knowledge base | `knowledgeBase` | create, update, delete, list, get. Give one to an agent Roark runs with `agent.update` and `addKnowledgeBases` |
 | agent endpoint | `agentEndpoint` | create **PHONE only**, narrow update, list, get |
 | persona | `simulationPersona` | create, update, list, get (**no delete**) |
 | environment | `simulationEnvironment` | **list, get only** - never create |
@@ -55,7 +56,6 @@ webhook ── events (run finished, analysis done, issue opened)
 
 - **chat** - chats exist and can be graded, but only via the raw
   `POST /v1/chat` REST endpoint. There is no `client.chat.*`.
-- **knowledge base** - grounding documents are attached to metrics in the product.
 - **datasets** - curating calls into regression datasets is **in-product only**.
 - **issues** - auto-detected problem clusters, surfaced on the Issues page.
 - **provider imports** (Vapi, Retell, LiveKit, Pipecat) - Roark *receives* their
