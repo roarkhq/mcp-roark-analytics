@@ -1,5 +1,16 @@
 # Changelog
 
+## [7.0.0](https://github.com/roarkhq/mcp-roark-analytics/compare/v6.120.0...v7.0.0) (2026-12-28)
+
+
+### ⚠ BREAKING CHANGES
+
+* **mcp:** the agent.build method is removed; use agent.create with provider "roark". Requires @roarkanalytics/sdk 12.
+
+### Features
+
+* **mcp:** mcp update ([#585](https://github.com/roarkhq/mcp-roark-analytics/issues/585)) ([92d6e0b](https://github.com/roarkhq/mcp-roark-analytics/commit/92d6e0b87e2c254b17986fcf8c3ffb4bb8bf5c3e))
+
 ## [6.120.0](https://github.com/roarkhq/mcp-roark-analytics/compare/v6.119.0...v6.120.0) (2026-12-28)
 
 
