@@ -122,7 +122,7 @@ const migrationDetail = object('A model migration with its run and its result.',
         'When the run last moved (ISO 8601): one of its calls ended, its status or stage changed, or a stage saved what it had done. null for a run from before this was kept.',
       ),
       waiting: boolean(
-        "True while RUNNING when the run has not moved for 20 minutes or more (see lastMovedAt): it is waiting on something on Roark's side, such as its database or the machine running it. Roark tries the stuck work again by itself, so the run goes on, or fails with a code, with nothing to send. Tell the customer so, with since when it has not moved, and keep asking. False otherwise.",
+        "True while RUNNING when the run has not moved for 20 minutes or more (see lastMovedAt): it is waiting, on Roark's database or the machine running it, or on a model that is slow to answer. Roark tries the stuck work again by itself, so the run goes on, or fails with a code, with nothing to send. Tell the customer so, with since when it has not moved, and keep asking. False otherwise.",
       ),
       platformAnswers: nullableObject(
         'What is known about the platform, as the start took it. silenceFallback is not asked and is always NOT_KNOWN: nothing in a run uses it.',
