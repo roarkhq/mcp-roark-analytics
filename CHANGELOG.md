@@ -1,5 +1,12 @@
 # Changelog
 
+## [7.2.1](https://github.com/roarkhq/mcp-roark-analytics/compare/v7.2.0...v7.2.1) (2026-12-28)
+
+
+### Documentation
+
+* **concepts:** sync from app-roark-analytics@f3ddcc3 ([#593](https://github.com/roarkhq/mcp-roark-analytics/issues/593)) ([2928b9f](https://github.com/roarkhq/mcp-roark-analytics/commit/2928b9f41f43fd432ddd676be56a36898a6e4976))
+
 ## [7.2.0](https://github.com/roarkhq/mcp-roark-analytics/compare/v7.1.0...v7.2.0) (2026-12-28)
 
 
