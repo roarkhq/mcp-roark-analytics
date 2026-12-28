@@ -1,7 +1,7 @@
 import Roark from '@roarkanalytics/sdk';
 import { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/ajv-provider.js';
 import { configureLogger } from '../src/logger';
-import { modelMigrationTools, uploadCurlCommand } from '../src/model-migration-tools';
+import { customerQuestionsOf, modelMigrationTools, uploadCurlCommand } from '../src/model-migration-tools';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { DIRECTORY_SERVER_INSTRUCTIONS, directoryServerInstructions } from '../src/directory-tools';
@@ -17,6 +17,7 @@ import {
   modelMigrationInputs,
   modelMigrationResponses,
   resultNotWrittenMigration,
+  runningMigration,
 } from './fixtures/model-migration';
 
 configureLogger({ level: 'fatal', pretty: false });
@@ -338,6 +339,28 @@ describe('model migration tools: what they return', () => {
       result.structuredContent,
     );
     expect(check.valid).toBe(true);
+  });
+
+  it('get_model_migration carries when a run last moved and that it is waiting, and tells the agent what to say', async () => {
+    const waiting = {
+      data: {
+        ...runningMigration,
+        run: { ...runningMigration.run, lastMovedAt: '2026-12-17T08:30:00.000Z', waiting: true },
+      },
+    };
+    const { result } = await run('get_model_migration', { migrationId: MIGRATION_ID }, { body: waiting });
+
+    expect(result.structuredContent).toMatchObject(waiting);
+    const { tool } = toolByName('get_model_migration');
+    const check = validator.getValidator(tool.outputSchema as Parameters<typeof validator.getValidator>[0])(
+      result.structuredContent,
+    );
+    expect([check.valid, check.errorMessage]).toEqual([true, undefined]);
+    type Props = { properties?: Record<string, Props> };
+    const runProps = (tool.outputSchema as Props).properties?.['data']?.properties?.['run']?.properties ?? {};
+    expect(Object.keys(runProps)).toEqual(expect.arrayContaining(['lastMovedAt', 'waiting']));
+    expect(tool.description).toMatch(/while run\.waiting is true it has not moved for 20 minutes or more/);
+    expect(tool.description).toMatch(/Roark tries the stuck work again by itself/);
   });
 
   it('create_replay_set adds a ready curl command and the next steps, and does not send filePath', async () => {
@@ -1002,6 +1025,7 @@ describe('model migration tools: off unless the server is started with them', ()
 });
 
 describe('model migration tools: what the customer is asked before a start', () => {
+  const callerDetails = customerQuestionsOf({}).at(-1)!;
   const question = {
     id: 'a1b2c3d4e5f60718',
     kind: 'SIGNAL_RECORD',
@@ -1030,8 +1054,9 @@ describe('model migration tools: what the customer is asked before a start', () 
     expect(result.isError).toBeUndefined();
     const content = result.structuredContent as { askTheCustomer: string[]; data: unknown };
     expect(content.data).toEqual(body.data);
-    expect(content.askTheCustomer).toHaveLength(3);
-    const [simulation, unnamed, suggested] = content.askTheCustomer;
+    expect(content.askTheCustomer).toHaveLength(4);
+    const [simulation, unnamed, suggested, callerDetails] = content.askTheCustomer;
+    expect(callerDetails).toMatch(/noCallerDetailsConfirmed: true on start_model_migration/);
     expect(simulation).toContain(question.question);
     expect(simulation).toContain(`simulationAnswers as { questionId: '${question.id}', answer }`);
     expect(simulation).toContain("with answer 'YES' or 'NO'");
@@ -1079,7 +1104,9 @@ describe('model migration tools: what the customer is asked before a start', () 
       { body: confirmed },
     );
 
-    expect((result.structuredContent as { askTheCustomer: string[] }).askTheCustomer).toEqual([]);
+    expect((result.structuredContent as { askTheCustomer: string[] }).askTheCustomer).toEqual([
+      callerDetails,
+    ]);
   });
 
   it('estimate_model_migration asks what the platform does when an agent hands over to itself', async () => {
@@ -1144,16 +1171,28 @@ describe('model migration tools: what the customer is asked before a start', () 
     ).toBeNull();
   });
 
-  it('estimate_model_migration has nothing to ask when the estimate asks nothing', async () => {
+  it('estimate_model_migration asks only for the caller details when the estimate asks nothing else', async () => {
     const { result } = await run('estimate_model_migration', choices);
-    expect((result.structuredContent as { askTheCustomer: string[] }).askTheCustomer).toEqual([]);
+    expect((result.structuredContent as { askTheCustomer: string[] }).askTheCustomer).toEqual([
+      callerDetails,
+    ]);
+  });
+
+  it('estimate_model_migration asks the customer to confirm, every time, that the recordings hold no caller details', () => {
+    expect(callerDetails).toMatch(/hold no caller details, such as names, phone numbers or account numbers/);
+    expect(callerDetails).toMatch(/exactly as uploaded/);
+    expect(callerDetails).toMatch(/only once they confirm it\. Do not confirm it for them/);
+    expect(callerDetails).toMatch(/Without it, the start is refused/);
+    expect(callerDetails).not.toContain('\u2014');
   });
 
   it('tells the client to put the questions to the customer and send the answers on the start', () => {
     const estimateText = toolByName('estimate_model_migration').tool.description ?? '';
     expect(estimateText).toMatch(/askTheCustomer/);
     expect(estimateText).toMatch(/never answer them yourself/);
-    expect(estimateText).toMatch(/simulationAnswers, platformAnswers\.handoverToSelf and namedModels/);
+    expect(estimateText).toMatch(
+      /simulationAnswers, platformAnswers\.handoverToSelf, namedModels and noCallerDetailsConfirmed/,
+    );
     expect(estimateText).toMatch(/creditNote/);
     expect(toolByName('start_model_migration').tool.description).toMatch(/askTheCustomer/);
   });
