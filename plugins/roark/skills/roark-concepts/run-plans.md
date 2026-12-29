@@ -74,8 +74,8 @@ burst. Every other retry starts straight away.
 
 - **Each retry is a new call.** A plan retrying N times can place up to N + 1
   calls per test case, so the cap bounds the spend at 4x the planned calls. A
-  retry is billed like any call, except that calls invalidated by an issue on
-  Roark's side are never charged.
+  retry is billed like any call, except that calls invalidated because nobody
+  spoke, or by an issue on Roark's side, are never charged.
 - **One budget per test case.** Retries for every reason count against the same
   setting.
 - **Invalidated attempts stay visible.** Every attempt is its own simulation job
