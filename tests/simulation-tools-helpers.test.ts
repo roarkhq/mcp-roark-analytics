@@ -171,7 +171,7 @@ describe('pausingAnswerProblem', () => {
   it('lets only an option through while the question is open', () => {
     const problem = (answer: string) => pausingAnswerProblem(pausedAutoOptimization, QUESTION_ID, answer);
     expect(problem('Stop here')).toBeNull();
-    expect(problem(' It is back up, carry on ')).toBeNull();
+    expect(problem('It is back up, carry on')).toBeNull();
     expect(problem('No, it is down')).toMatch(/Nothing was sent/);
     // Settled already, or not one of its questions: the API says so better.
     expect(pausingAnswerProblem(unansweredAutoOptimization, QUESTION_ID, 'No')).toBeNull();

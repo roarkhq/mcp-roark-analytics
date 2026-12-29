@@ -317,6 +317,7 @@ describe('simulation tools: inputs refused with nothing sent', () => {
     ['answer_test_question', { answer: 'Yes' }, /exactly one of generationId or autoOptimizationId/],
     ['answer_test_question', { autoOptimizationId: AUTO_OPTIMIZATION_ID, answer: 'Yes' }, /questionId/],
     ['answer_test_question', { generationId: GENERATION_ID }, /answer/],
+    ['answer_test_question', { generationId: GENERATION_ID, answer: '  ' }, /answer is required/],
     [
       'answer_test_question',
       { generationId: GENERATION_ID, questionId: QUESTION_ID, answer: 'Yes' },
@@ -468,6 +469,14 @@ describe('answer_test_question', () => {
     expect(data).toMatchObject({ autoOptimizationId: AUTO_OPTIMIZATION_ID, status: 'RUNNING' });
   });
 
+  it('sends an answer without the space around it', async () => {
+    const { seen } = await run('answer_test_question', {
+      ...simulationInputs['answer_test_question'],
+      answer: ' Stop here ',
+    });
+    expect(seen.at(-1)).toMatchObject({ path: answerPath, body: { text: 'Stop here' } });
+  });
+
   // The API carries on, and charges, on anything that does not start with "Stop".
   it('sends no other words for it', async () => {
     const { result, seen } = await run('answer_test_question', {
@@ -617,6 +626,22 @@ describe('list_simulation_plans', () => {
     expect(result.isError).toBeUndefined();
     expect(data[0]).toMatchObject({ planId: PLAN_ID, agents: [], channel: null, lastRun: null });
     expect((result.structuredContent as { notes: string[] }).notes).toHaveLength(3);
+  });
+
+  it('says when more are being auto-optimized than it looked at', async () => {
+    const { result } = await run(
+      'list_simulation_plans',
+      {},
+      {
+        [`GET ${AUTO_OPTIMIZATIONS}`]: {
+          body: { data: [autoOptimization], pagination: { hasMore: true, nextCursor: 'c1' } },
+        },
+      },
+    );
+    expect(result.structuredContent).toMatchObject({
+      data: [{ canAutoOptimize: false, runningAutoOptimizationId: AUTO_OPTIMIZATION_ID }],
+      notes: [expect.stringMatching(/not all were looked at/)],
+    });
   });
 
   it('is an error when the list itself fails', async () => {

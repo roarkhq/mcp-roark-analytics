@@ -188,7 +188,7 @@ export const pausingAnswerProblem = (
   const question = (run.questions ?? []).find(({ id }) => id === questionId);
   if (!question || question.pausedUntil === null || question.answer !== null) return null;
   const options = question.options ?? [];
-  if (options.length === 0 || options.includes(answer.trim())) return null;
+  if (options.length === 0 || options.includes(answer)) return null;
   return `Nothing was sent. The answer to "${question.text}" decides whether more paid conversations are placed, so it has to be one of its options, word for word: ${options.map((option) => `"${option}"`).join(' or ')}. Ask the customer which.`;
 };
 
