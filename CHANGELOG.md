@@ -1,5 +1,12 @@
 # Changelog
 
+## [7.3.0](https://github.com/roarkhq/mcp-roark-analytics/compare/v7.2.1...v7.3.0) (2026-12-29)
+
+
+### Features
+
+* **mcp:** read and change an agent in one call ([#592](https://github.com/roarkhq/mcp-roark-analytics/issues/592)) ([195b7dc](https://github.com/roarkhq/mcp-roark-analytics/commit/195b7dc046c53b240a74f0be126ef2bcf4192f6c))
+
 ## [7.2.1](https://github.com/roarkhq/mcp-roark-analytics/compare/v7.2.0...v7.2.1) (2026-12-28)
 
 
