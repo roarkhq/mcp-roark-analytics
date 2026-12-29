@@ -1112,6 +1112,13 @@ export function directoryTools(): McpTool[] {
               'Words to match against names, descriptions, and providers, and for voices also language, gender, and accent, such as "spanish female". Every word has to match. When omitted, everything of that kind is listed.',
           },
           ...paging(AGENT_OPTIONS_DEFAULT_LIMIT),
+          limit: {
+            type: 'integer',
+            minimum: 1,
+            maximum: AGENT_OPTIONS_MAX_LIMIT,
+            default: AGENT_OPTIONS_DEFAULT_LIMIT,
+            description: `Page size, at most ${AGENT_OPTIONS_MAX_LIMIT}.`,
+          },
         },
         ['kind'],
       ),

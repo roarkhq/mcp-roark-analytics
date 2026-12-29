@@ -108,6 +108,7 @@ const list = async (
     data: [knowledgeBase],
     pagination: { hasMore: false, nextCursor: null, total: 1 },
   },
+  projectTools = tools,
 ) => {
   const calls: [string, unknown?][] = [];
   const answer =
@@ -118,7 +119,7 @@ const list = async (
     };
   const client = {
     agent: { listOptions: answer('agent.listOptions', { data: options }) },
-    tool: { list: answer('tool.list', { data: tools }) },
+    tool: { list: answer('tool.list', { data: projectTools }) },
     knowledgeBase: { list: answer('knowledgeBase.list', knowledgeBases) },
   } as unknown as McpRequestContext['client'];
   const result = await optionsTool.handler({ reqContext: { client, project: 'p1' }, args });
@@ -138,6 +139,7 @@ describe('list_agent_options', () => {
   it('is a read that requires a kind', async () => {
     expect(optionsTool.tool.annotations?.readOnlyHint).toBe(true);
     expect(optionsTool.tool.inputSchema.required).toEqual(['kind']);
+    expect(optionsTool.tool.inputSchema.properties!['limit']).toMatchObject({ maximum: 50, default: 20 });
     for (const args of [{}, { kind: 'colours' }]) {
       const { error, calls } = await list(args);
       expect(error).toMatch(/kind/);
@@ -212,6 +214,18 @@ describe('list_agent_options', () => {
     expect(second).not.toHaveProperty('note');
   });
 
+  it('lists everything for a search with no words in it', async () => {
+    expect((await list({ kind: 'voices', searchText: '?!' })).page.pagination.total).toBe(4);
+  });
+
+  it('finds text that is not in Latin letters', async () => {
+    const { page } = await list({ kind: 'tools', searchText: '予約' }, undefined, [
+      tool('t5', 'book', { description: '予約 を取る' }),
+      ...tools,
+    ]);
+    expect(names(page)).toEqual(['book']);
+  });
+
   it('says so when nothing matches', async () => {
     const { page } = await list({ kind: 'voices', searchText: 'klingon' });
     expect(page.data).toEqual([]);
@@ -238,6 +252,7 @@ describe('list_agent_options', () => {
 
   it.each([
     [{ kind: 'voices', limit: 51 }, /at most 50/],
+    [{ kind: 'voices', limit: 0 }, /at least 1/],
     [{ kind: 'voices', after: 'cursor_1' }, /nextCursor from a response for the same kind/],
   ])('refuses %j before any request', async (args, message) => {
     const { error, calls } = await list(args);
