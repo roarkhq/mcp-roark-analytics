@@ -71,3 +71,19 @@ assert.equal(escaped, false, `the sandbox reached a host outside the API allowli
 // stop testing containment. Require the refusal to be the permission system's.
 assert.match(error, /NotCapable/, `the fetch failed, but not because the sandbox refused it: ${error}`);
 console.log('✓ the Deno sandbox cannot reach hosts outside the API allowlist');
+
+// The sandbox type-checks a snippet against the installed SDK before running it, so an SDK range
+// that admits a version without a field refuses every snippet that uses it. `client.agent.update`
+// is the one people reach for most. The call is written but never made: compiling is the check.
+const typed = await runCode(`async function run(client) {
+  const update = () => client.agent.update('id', { prompt: 'Be brief.', saveAsDraft: true });
+  return { compiled: typeof update };
+}`);
+assert.ok(!typed.isError, `agent.update with a prompt does not type-check: ${textOf(typed)}`);
+const misspelled = await runCode(`async function run(client) {
+  const update = () => client.agent.update('id', { promt: 'Be brief.' });
+  return { compiled: typeof update };
+}`);
+assert.ok(misspelled.isError, 'a misspelled agent.update field was not refused, so nothing was type-checked');
+assert.match(textOf(misspelled), /promt/);
+console.log('✓ the Deno sandbox type-checks agent.update against the installed SDK');

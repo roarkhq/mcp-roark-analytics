@@ -32,6 +32,11 @@ const nullableObject = (description: string, properties: Record<string, Field> =
 const nullableNumber = (description: string): Field => ({ type: ['number', 'null'], description });
 const nullableBoolean = (description: string): Field => ({ type: ['boolean', 'null'], description });
 const array = (description: string, items: Field): Field => ({ type: 'array', description, items });
+const nullableArray = (description: string, items: Field): Field => ({
+  type: ['array', 'null'],
+  description,
+  items,
+});
 
 const timestamps = {
   createdAt: string('When it was created, ISO 8601.'),
@@ -62,13 +67,69 @@ const list = (description: string, item: Field, pagination: Field): OutputSchema
   required: ['data'],
 });
 
-const agent = object('An agent.', {
+const agentFields = {
   id: string('Agent id.'),
   name: string('Agent name.'),
   description: nullableString('What the agent does.'),
   customId: nullableString('Caller-chosen id, unique in the project.'),
+  provider: string(
+    'Who runs the agent: roark for one Roark runs, custom or the name of a voice platform for one it does not.',
+  ),
+  liveVersion: nullableObject('The version the agent runs. null for an agent Roark does not run.', {
+    id: string('Version id. update_agent takes it as expectedLiveVersionId.'),
+    versionNumber: number('1 for the first version, then 2 and up.'),
+    publishedAt: string('When it went live, ISO 8601.'),
+  }),
+  hasDraft: boolean('Whether the agent has changes that are not live yet.'),
   ...timestamps,
-});
+};
+
+const agent = object('An agent.', agentFields);
+
+/** One agent, read, created or updated: the live settings, under the names update_agent takes. */
+const agentSettingsFields = {
+  ...agentFields,
+  prompt: nullableString('The prompt the agent runs. null for an agent Roark does not run.'),
+  greeting: nullableString('The line the agent opens a conversation with.'),
+  modalities: nullableArray('How the agent talks: voice, chat, or both.', string('voice or chat.')),
+  language: nullableString('The language the agent speaks, as ISO 639-1.'),
+  stt: nullableObject('The transcriber the agent hears with.', {
+    provider: string('Transcriber provider.'),
+    model: string('Transcriber model id.'),
+  }),
+  llm: nullableObject('The text model the agent thinks with.', {
+    provider: string('Text model provider.'),
+    model: string('Text model id.'),
+  }),
+  tts: nullableObject('The voice the agent speaks with.', {
+    provider: string('Voice provider.'),
+    model: string('Voice model id.'),
+    voiceId: string("The provider's id for the voice."),
+  }),
+  tools: nullableArray(
+    'Tools the main agent can call.',
+    object('A tool.', {
+      toolDefinitionId: string('Tool id.'),
+      pinnedVersion: nullableNumber("The tool version the agent runs. null is the tool's latest."),
+    }),
+  ),
+  knowledgeBases: nullableArray(
+    'Knowledge bases the agent answers from.',
+    object('A knowledge base.', {
+      knowledgeBaseId: string('Knowledge base id.'),
+      pinnedContentHash: nullableString('The copy of its content the live version reads.'),
+      indexed: boolean('Whether that copy can be searched yet.'),
+    }),
+  ),
+  settings: nullableObject(
+    'Every setting of the live version, turn taking, limits, and sub-agents included, in the shape update_agent takes.',
+  ),
+  draft: nullableObject('Where the unpublished draft stands. null when there is none.', {
+    behindLive: boolean('Whether another version went live that the draft does not include.'),
+    needsReview: array('Settings the draft and the live version both changed.', string('A setting.')),
+    revision: number('Goes up with every edit of the draft.'),
+  }),
+};
 
 const agentEndpoint = object('An agent endpoint.', {
   id: string('Agent endpoint id. run_simulation takes it in agentEndpoints.'),
@@ -301,7 +362,25 @@ export const directoryOutputSchemas = {
   listPersonas: list('Personas on this page.', persona, paginationWithTotal),
   listCustomerFlows: list('Customer flows on this page.', customerFlow, paginationWithTotal),
   listSimulationEnvironments: list('Environments on this page.', environment, paginationWithTotal),
-  createAgent: single(agent),
+  getAgent: single(object('The agent.', agentSettingsFields)),
+  createAgent: single(object('The created agent.', agentSettingsFields)),
+  updateAgent: single(
+    object('The agent after the update, with the settings that are live.', {
+      ...agentSettingsFields,
+      update: object('What this update did.', {
+        outcome: string(
+          'PUBLISHED: a new version is live. SAVED_AS_DRAFT: the change is on the draft and nothing went live. UPDATED: only fields without versions changed, such as the name. UNCHANGED: the agent already had every value sent.',
+        ),
+        changed: array('The name of everything that changed.', string('A field or setting.')),
+        draft: nullableObject('What happened to the draft. null when it was not involved.', {
+          outcome: string(
+            'SAVED: this update is on it. CARRIED_FORWARD: it moved onto the new version with its own changes. NEEDS_REVIEW: it holds other values for the settings in review and was left as it was.',
+          ),
+          review: array('Settings where the draft kept a value of its own.', string('A setting.')),
+        }),
+      }),
+    }),
+  ),
   createAgentEndpoint: single(agentEndpoint),
   createPersona: single(persona),
   createCustomerFlow: single(customerFlow),

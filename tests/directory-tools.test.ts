@@ -77,6 +77,7 @@ const READS = [
   'search_docs',
   'list_projects',
   'list_agents',
+  'get_agent',
   'list_agent_endpoints',
   'list_calls',
   'get_call',
@@ -98,6 +99,7 @@ const READS = [
 
 const WRITES = [
   'create_agent',
+  'update_agent',
   'create_agent_endpoint',
   'create_persona',
   'create_customer_flow',
@@ -115,8 +117,8 @@ const WRITES = [
 
 // Reads that are a POST because they take a body, and store nothing.
 const READS_BY_POST = ['estimate_model_migration'];
-// Writes that replace one value, so they are a PUT.
-const WRITES_BY_PUT = ['set_model_migration_spend_cap'];
+// Writes that change what is already there, so they are a PUT.
+const WRITES_BY_PUT = ['set_model_migration_spend_cap', 'update_agent'];
 // Writes that take something back, so they are a DELETE.
 const WRITES_BY_DELETE = ['clear_model_migration_answer'];
 
@@ -400,6 +402,156 @@ describe('directory tool handlers', () => {
 
     expect(result.isError).toBe(true);
     expect((result.content[0] as { text: string }).text).toMatch(/environmentId/);
+  });
+
+  describe('agents', () => {
+    const agentId = '11111111-1111-4111-8111-111111111111';
+    const messageOf = (result: { content: unknown[] }) =>
+      JSON.parse((result.content[0] as { text: string }).text).error.message as string;
+
+    it('reads one agent by its id', async () => {
+      const { calls } = await call(toolByName(tools, 'get_agent'), { agentId, project: 'proj_1' });
+
+      expect(calls).toEqual([{ method: 'agent.getByID', args: [agentId], project: 'proj_1' }]);
+    });
+
+    // The API answers a non-UUID id with a 500, which says nothing about what to fix.
+    it.each(['get_agent', 'update_agent'])('%s refuses an id that is not a UUID', async (name) => {
+      const { result, calls } = await call(toolByName(tools, name), {
+        agentId: 'front-desk',
+        saveAsDraft: false,
+        project: 'proj_1',
+      });
+
+      expect(result.isError).toBe(true);
+      expect(messageOf(result)).toMatch(/agentId must be one agent id/);
+      expect(calls).toEqual([]);
+    });
+
+    it('requires update_agent to say whether the change goes live', async () => {
+      const update = toolByName(tools, 'update_agent');
+      expect(update.tool.inputSchema.required).toEqual(['agentId', 'saveAsDraft']);
+      expect(update.tool.inputSchema.properties!['saveAsDraft']).not.toHaveProperty('default');
+
+      for (const saveAsDraft of [undefined, null, 'false']) {
+        const { result, calls } = await call(update, {
+          agentId,
+          prompt: 'Be brief.',
+          project: 'proj_1',
+          ...(saveAsDraft === undefined ? {} : { saveAsDraft }),
+        });
+        expect(result.isError).toBe(true);
+        expect(messageOf(result)).toMatch(/saveAsDraft is required/);
+        expect(calls).toEqual([]);
+      }
+    });
+
+    it('sends a live change with saveAsDraft false', async () => {
+      const { calls } = await call(toolByName(tools, 'update_agent'), {
+        agentId,
+        saveAsDraft: false,
+        prompt: 'Be brief.',
+        project: 'proj_1',
+      });
+
+      expect(calls).toEqual([
+        {
+          method: 'agent.update',
+          args: [agentId, { saveAsDraft: false, prompt: 'Be brief.' }],
+          project: 'proj_1',
+        },
+      ]);
+    });
+
+    it('saves a change as a draft, nulls and nested settings as they were sent', async () => {
+      const body = {
+        greeting: null,
+        addKnowledgeBases: ['kb_1'],
+        settings: { vadStopSecs: 0.8, interruptionMode: null },
+        summary: 'Slower turn taking',
+      };
+      const { calls } = await call(toolByName(tools, 'update_agent'), {
+        agentId,
+        saveAsDraft: true,
+        project: 'proj_1',
+        ...body,
+      });
+
+      expect(calls[0]!.args).toEqual([agentId, { ...body, saveAsDraft: true }]);
+    });
+
+    it.each([
+      ['update_agent', { agentId, saveAsDraft: false, promt: 'Be brief.' }],
+      ['create_agent', { name: 'Front desk', promt: 'Be brief.' }],
+    ])('%s refuses a field it does not take instead of dropping it', async (name, args) => {
+      const { result, calls } = await call(toolByName(tools, name), { ...args, project: 'proj_1' });
+
+      expect(result.isError).toBe(true);
+      expect(messageOf(result)).toMatch(/does not take promt/);
+      expect(calls).toEqual([]);
+    });
+
+    it('refuses an update that names no project when the credential reaches several', async () => {
+      const { ctx, calls } = context();
+      (ctx.client.project as unknown as { list: () => Promise<unknown> }).list = () =>
+        Promise.resolve({ data: { projects: [{ id: 'p1' }, { id: 'p2' }] } });
+      const result = await toolByName(tools, 'update_agent').handler({
+        reqContext: ctx,
+        args: { agentId, saveAsDraft: false, prompt: 'Be brief.' },
+      });
+
+      expect(result.isError).toBe(true);
+      expect(messageOf(result)).toMatch(/must name one/);
+      expect(calls).toEqual([]);
+    });
+
+    it('creates an agent the customer runs from a name alone', async () => {
+      const { calls } = await call(toolByName(tools, 'create_agent'), {
+        name: 'Front desk',
+        project: 'proj_1',
+      });
+
+      expect(calls[0]).toMatchObject({ method: 'agent.create', args: [{ name: 'Front desk' }, {}] });
+    });
+
+    it('creates an agent Roark runs', async () => {
+      const body = {
+        name: 'Front desk',
+        provider: 'roark',
+        prompt: 'You are the front desk.',
+        llm: { provider: 'OPENAI', model: 'gpt-4.1' },
+        settings: { callMaxDurationSeconds: 600 },
+      };
+      const { calls } = await call(toolByName(tools, 'create_agent'), { ...body, project: 'proj_1' });
+
+      expect(calls[0]!.method).toBe('agent.create');
+      expect(calls[0]!.args[0]).toEqual(body);
+    });
+
+    it('sends an update as PUT /v1/agent/{agentId}', async () => {
+      const seen: { url: string; method: string | undefined; body: unknown }[] = [];
+      const client = new Roark({
+        bearerToken: 'test-token',
+        fetch: async (url, init) => {
+          seen.push({ url: String(url), method: init?.method, body: JSON.parse(String(init?.body)) });
+          return new Response(JSON.stringify({ data: { id: agentId } }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          });
+        },
+      });
+      const { metadata, handler } = toolByName(tools, 'update_agent');
+      const result = await handler({
+        reqContext: { client, project: 'proj_1' },
+        args: { agentId, saveAsDraft: true, tts: { provider: 'ELEVENLABS', voiceId: 'v1' } },
+      });
+
+      expect(result.isError).toBeUndefined();
+      expect(seen).toHaveLength(1);
+      expect(new URL(seen[0]!.url).pathname).toBe(metadata.httpPath!.replace('{agentId}', agentId));
+      expect(seen[0]!.method?.toLowerCase()).toBe(metadata.httpMethod);
+      expect(seen[0]!.body).toEqual({ saveAsDraft: true, tts: { provider: 'ELEVENLABS', voiceId: 'v1' } });
+    });
   });
 
   const agentA = '11111111-1111-4111-8111-111111111111';

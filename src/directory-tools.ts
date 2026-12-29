@@ -4,7 +4,7 @@
 // a snippet can call any SDK method. This surface replaces it with one tool per
 // action, each a single HTTP method, for the operations Roark users actually do:
 // look up a project, read agents, calls, transcripts, and simulation results, and
-// separately create a persona or customer flow and start a simulation.
+// separately create or change an agent, create a persona or customer flow, and start a simulation.
 //
 // The local code-execution server stays on `execute`. This file is not generated.
 
@@ -18,6 +18,12 @@ import {
   asErrorResult,
   asTextContentResult,
 } from './types';
+import {
+  type AgentCreateParams,
+  type AgentUpdateParams,
+  agentCreateFields,
+  agentUpdateFields,
+} from './agent-tool-schemas';
 import { directoryOutputSchemas } from './directory-output-schemas';
 
 /**
@@ -54,8 +60,9 @@ type AgentEndpointCreateParams = NonNullable<Parameters<Roark['agentEndpoint']['
 export const DIRECTORY_SERVER_INSTRUCTIONS =
   'Roark is a voice and chat agent observability and simulation platform. ' +
   'This server reads agents, calls, transcripts, simulation results, and metrics, ' +
-  'and it can create agents, phone endpoints, personas, and customer flows, and start simulations, in the signed-in account. ' +
+  'and it can create and update agents, create phone endpoints, personas, and customer flows, and start simulations, in the signed-in account. ' +
   'Each tool does one of those things. ' +
+  'An agent is run either by Roark (provider roark) or by the customer. For one Roark runs, get_agent returns its live prompt, voice, models, tools, knowledge bases, and settings, and update_agent changes any of them in one call, live or as a draft. ' +
   'Tools that act inside a project take a project id. When the person has more than one project, name the one they mean. Left out, a tool acts on the project the connection is pinned to, else on the default project of the credential, and a write is refused while the credential reaches more than one project. ' +
   'list_projects returns the projects this credential can use.';
 
@@ -293,11 +300,11 @@ const readMeta = (resource: string, httpPath: string): Metadata => ({
   httpPath,
 });
 
-const writeMeta = (resource: string, httpPath: string): Metadata => ({
+const writeMeta = (resource: string, httpPath: string, httpMethod: 'post' | 'put' = 'post'): Metadata => ({
   resource,
   operation: 'write',
   tags: [],
-  httpMethod: 'post',
+  httpMethod,
   httpPath,
 });
 
@@ -918,6 +925,55 @@ const buildFlowBody = (args: Record<string, unknown>): CustomerFlowCreateParams 
   return body;
 };
 
+/**
+ * The declared fields the caller sent, as the request body. A name the tool does not declare is
+ * refused rather than dropped, so a misspelled `prompt` cannot read as a change that was made. The
+ * API checks the values, and names the field it refuses.
+ */
+const declaredFields = (
+  tool: string,
+  args: Record<string, unknown>,
+  fields: Record<string, unknown>,
+  ownArguments: readonly string[],
+): Record<string, unknown> => {
+  const unknown = Object.keys(args).filter(
+    (key) => !Object.hasOwn(fields, key) && !ownArguments.includes(key),
+  );
+  if (unknown.length > 0) {
+    throw new ToolInputError(`${tool} does not take ${unknown.join(', ')}. Nothing was changed.`);
+  }
+  return Object.fromEntries(
+    Object.entries(args).filter(([key, value]) => Object.hasOwn(fields, key) && value !== undefined),
+  );
+};
+
+const requireAgentId = (args: Record<string, unknown>): string => {
+  const agentId = requireString(args, 'agentId');
+  if (!UUID_PATTERN.test(agentId)) {
+    throw new ToolInputError('agentId must be one agent id (a UUID), from list_agents.');
+  }
+  return agentId;
+};
+
+const buildAgentCreateBody = (args: Record<string, unknown>): AgentCreateParams => ({
+  ...(declaredFields('create_agent', args, agentCreateFields, ['project']) as Partial<AgentCreateParams>),
+  name: requireString(args, 'name'),
+});
+
+/** Longer than the SDK's one minute: writing a prompt from a job description can take that long. */
+const CREATE_AGENT_TIMEOUT_MS = 120_000;
+
+/** `saveAsDraft` has no default here, so the caller always chooses between live and draft. */
+const buildAgentUpdateBody = (args: Record<string, unknown>): AgentUpdateParams => {
+  const body = declaredFields('update_agent', args, agentUpdateFields, ['project', 'agentId']);
+  if (typeof body['saveAsDraft'] !== 'boolean') {
+    throw new ToolInputError(
+      'saveAsDraft is required and must be a boolean: false puts the change live, true saves it on the draft.',
+    );
+  }
+  return body as AgentUpdateParams;
+};
+
 const buildEndpointBody = (args: Record<string, unknown>): AgentEndpointCreateParams => {
   const outboundDialType = optionalEnum(args, 'outboundDialType', ['NONE', 'HTTP_REQUEST'] as const);
   const outboundDialHttpRequestDefinitionId = optionalString(args, 'outboundDialHttpRequestDefinitionId');
@@ -981,6 +1037,22 @@ export function directoryTools(): McpTool[] {
             limit: optionalLimit(args),
           }),
         ),
+    ),
+    defineTool(
+      'get_agent',
+      'Get agent',
+      'Returns one agent in a Roark project by its id. For an agent Roark runs (provider roark), includes the prompt, greeting, voice, models, tools, knowledge bases, and settings of its live version, and whether it has an unpublished draft.',
+      objectSchema(
+        {
+          project: projectProperty,
+          agentId: { type: 'string', description: 'Agent id, from list_agents or create_agent.' },
+        },
+        ['agentId'],
+      ),
+      directoryOutputSchemas.getAgent,
+      readAnnotations('Get agent'),
+      readMeta('agent', '/v1/agent/{agentId}'),
+      async (reqContext, args) => scopedClient(reqContext, args).agent.getByID(requireAgentId(args)),
     ),
     defineTool(
       'list_agent_endpoints',
@@ -1272,34 +1344,33 @@ export function directoryTools(): McpTool[] {
     defineTool(
       'create_agent',
       'Create agent',
-      'Creates an agent in a Roark project. Each call adds a new agent. Requires a name. Returns the created agent, including its id. Does not create an endpoint; create_agent_endpoint does.',
-      objectSchema(
-        {
-          project: projectProperty,
-          name: {
-            type: 'string',
-            description: 'Display name for the agent, shown in Roark and returned by list_agents.',
-          },
-          description: { type: 'string', description: 'What the agent does.' },
-          customId: {
-            type: 'string',
-            description:
-              'Your own identifier for the agent, such as its id in your platform. Unique in the project.',
-          },
-        },
-        ['name'],
-      ),
+      'Creates an agent in a Roark project. Each call adds a new agent. With provider roark, Roark runs the agent and its first version is live when this returns: it needs a prompt, or a jobDescription for Roark to write one from. Without it, you run the agent and Roark tests and monitors it, and only a name is needed. Returns the created agent, including its id. Does not create an endpoint; create_agent_endpoint does.',
+      objectSchema({ project: projectProperty, ...agentCreateFields }, ['name']),
       directoryOutputSchemas.createAgent,
       writeAnnotations('Create agent'),
       writeMeta('agent', '/v1/agent'),
       async (reqContext, args) =>
-        scopedClient(reqContext, args).agent.create({
-          name: requireString(args, 'name'),
-          ...omitUndefined({
-            description: optionalString(args, 'description'),
-            customId: optionalString(args, 'customId'),
-          }),
+        scopedClient(reqContext, args).agent.create(buildAgentCreateBody(args), {
+          timeout: CREATE_AGENT_TIMEOUT_MS,
         }),
+    ),
+    defineTool(
+      'update_agent',
+      'Update agent',
+      "Changes one agent in a Roark project: its prompt, greeting, voice, models, turn taking, tools, knowledge bases, other settings, or its name and description. Fields left out stay as they are. For an agent Roark runs (provider roark), saveAsDraft decides whether the change goes live for real callers within seconds or waits on the agent's draft. Conversations in progress finish on the version they started on. The name, description, customId, websiteUrl, industry, and capabilities have no draft and are saved at once either way. For an agent you run, saveAsDraft is false, the prompt is kept for reference, and the other settings are refused. Returns the agent as it is live, and in update what this call did.",
+      objectSchema(
+        {
+          project: projectProperty,
+          agentId: { type: 'string', description: 'Agent id, from list_agents or create_agent.' },
+          ...agentUpdateFields,
+        },
+        ['agentId', 'saveAsDraft'],
+      ),
+      directoryOutputSchemas.updateAgent,
+      writeAnnotations('Update agent'),
+      writeMeta('agent', '/v1/agent/{agentId}', 'put'),
+      async (reqContext, args) =>
+        scopedClient(reqContext, args).agent.update(requireAgentId(args), buildAgentUpdateBody(args)),
     ),
     defineTool(
       'create_agent_endpoint',
