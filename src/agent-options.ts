@@ -133,9 +133,15 @@ export const transcriberRows = (options: Pick<Options, 'stt'>): Searchable[] =>
 const isToolReady = (tool: ProjectTool): boolean =>
   Boolean(tool.calendar || tool.mcp || tool.transfer || ((tool.runtime || tool.device) && tool.description));
 
-/** Ready tools first, each group in the API's order. */
+/**
+ * Ready tools first, then by name. The API promises no order for them, and a page that starts at an
+ * offset needs the same one every time.
+ */
+const byReadinessAndName = (a: ProjectTool, b: ProjectTool): number =>
+  Number(isToolReady(b)) - Number(isToolReady(a)) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
+
 export const toolRows = (tools: ProjectTool[]): Searchable[] =>
-  [...tools.filter(isToolReady), ...tools.filter((tool) => !isToolReady(tool))].map((tool) => ({
+  [...tools].sort(byReadinessAndName).map((tool) => ({
     row: {
       id: tool.id,
       name: tool.name,

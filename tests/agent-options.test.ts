@@ -184,6 +184,15 @@ describe('list_agent_options', () => {
     ]);
   });
 
+  it('pages through tools the same way in whatever order the API sends them', async () => {
+    const reversed = [...tools].reverse();
+    const first = (await list({ kind: 'tools', limit: 2 })).page;
+    const second = (
+      await list({ kind: 'tools', limit: 2, after: first.pagination.nextCursor }, undefined, reversed)
+    ).page;
+    expect([...first.data, ...second.data].map(({ id }) => id)).toEqual(['t2', 't4', 't1', 't3']);
+  });
+
   it.each([
     ['spanish', ['Lucía', 'Esteban']],
     ['es', ['Lucía', 'Esteban']],
