@@ -95,6 +95,10 @@ const READS = [
   'list_model_migrations',
   'get_model_migration',
   'get_model_migration_download',
+  'list_simulation_plans',
+  'get_test_generation',
+  'estimate_auto_optimization',
+  'get_auto_optimization',
 ];
 
 const WRITES = [
@@ -113,6 +117,11 @@ const WRITES = [
   'finish_model_migration',
   'answer_model_migration_question',
   'clear_model_migration_answer',
+  'generate_agent_tests',
+  'cancel_test_generation',
+  'start_auto_optimization',
+  'cancel_auto_optimization',
+  'answer_test_question',
 ];
 
 // Reads that are a POST because they take a body, and store nothing.

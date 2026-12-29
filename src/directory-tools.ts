@@ -62,6 +62,7 @@ export const DIRECTORY_SERVER_INSTRUCTIONS =
   'This server reads agents, calls, transcripts, simulation results, and metrics, ' +
   'and it can create and update agents, create phone endpoints, personas, and customer flows, and start simulations, in the signed-in account. ' +
   'Each tool does one of those things. ' +
+  'It also writes the tests for an agent, and auto-optimizes a saved simulation: runs it in rounds, under a spending cap, to improve its tests. Both cost money, and so does starting a simulation. ' +
   'An agent is run either by Roark (provider roark) or by the customer. For one Roark runs, get_agent returns its live prompt, voice, models, tools, knowledge bases, and settings, and update_agent changes any of them in one call, live or as a draft. ' +
   'Tools that act inside a project take a project id. When the person has more than one project, name the one they mean. Left out, a tool acts on the project the connection is pinned to, else on the default project of the credential, and a write is refused while the credential reaches more than one project. ' +
   'list_projects returns the projects this credential can use.';
@@ -243,9 +244,10 @@ export const toolErrorOf = (error: unknown): ToolErrorBody['error'] => {
 };
 
 // Every tool talks only to the Roark API, so openWorldHint is false, except
-// run_simulation, which places phone calls to the agent under test, and the start,
+// run_simulation, which places phone calls to the agent under test, the start,
 // continue and cap change of a model migration, which send requests to the model
-// providers or let it send more.
+// providers or let it send more, and the starts and answers in simulation-tools.ts,
+// which read a website or place calls to the agent, or let more be placed.
 export const readAnnotations = (title: string) => ({
   title,
   readOnlyHint: true as const,
@@ -1246,7 +1248,8 @@ export function directoryTools(): McpTool[] {
           project: projectProperty,
           jobId: {
             type: 'string',
-            description: 'Simulation run id (simulationRunPlanJobId), returned by run_simulation.',
+            description:
+              'Simulation run id: the simulationRunPlanJobId from run_simulation, the runId of a lastRun in list_simulation_plans, or one of the runIds of a round in get_auto_optimization.',
           },
           compareToJobId: {
             type: 'string',
@@ -1545,7 +1548,7 @@ export function directoryTools(): McpTool[] {
         planId: {
           type: 'string',
           description:
-            'A saved run plan to run again, with its own endpoints, flows, and metrics: the simulationRunPlanId of a run started with saveAsPlan true.',
+            'A saved run plan to run again, with its own endpoints, flows, and metrics: a planId from list_simulation_plans or get_test_generation, or the simulationRunPlanId of a run started with saveAsPlan true.',
         },
         plan: {
           type: 'object',
