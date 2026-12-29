@@ -16,6 +16,7 @@ import {
   REQUEST_KEY,
   RUN_ID,
   autoOptimization,
+  generation,
   plan,
   simulationInputs,
   simulationRoutes,
@@ -342,12 +343,6 @@ describe('simulation tools: what the API refuses, in plain words', () => {
       /Nothing was started: this agent already has a test generation running/,
     ],
     [
-      'cancel_test_generation',
-      `POST ${GENERATIONS}/${GENERATION_ID}/cancel`,
-      refusal('simulation_resource_generation_not_running', 409),
-      /Nothing was changed\. As the API words it\./,
-    ],
-    [
       'start_auto_optimization',
       start,
       refusal('simulation_auto_optimization_in_progress', 409, 'x', {
@@ -439,6 +434,76 @@ describe('simulation tools: what the API refuses, in plain words', () => {
       },
     );
     expect(errorOf(result).message).toMatch(/not waiting for one/);
+  });
+});
+
+// The API refuses one that has not started and one that has ended with the same code, so the words
+// come from the status read afterwards. The message is the same here to prove it is not used.
+describe('a test generation that is not running', () => {
+  const answer = { generationId: GENERATION_ID, answer: 'English' };
+  const refusedWith = (action: 'cancel' | 'answer', reply: Reply) => ({
+    [`POST ${GENERATIONS}/${GENERATION_ID}/${action}`]: refusal(
+      'simulation_resource_generation_not_running',
+      409,
+    ),
+    [`GET ${GENERATIONS}/${GENERATION_ID}`]: reply,
+  });
+  const at = (status: string): Reply => ({ body: { data: { ...generation, status, errorMessage: null } } });
+
+  it.each<[string, Reply, RegExp]>([
+    [
+      'PENDING',
+      at('PENDING'),
+      /^It has not started yet, so it cannot be stopped yet\. It will still start\. Try again in a moment\.$/,
+    ],
+    ['COMPLETED', at('COMPLETED'), /^It has already ended, so there was nothing to stop\./],
+    ['CANCELLED', at('CANCELLED'), /^It has already ended, .* Stopped on request/],
+    ['FAILED', at('FAILED'), /^It has already ended, .* It failed/],
+    ['started since', at('RUNNING'), /has started since\. Try again now to stop it/],
+    ['unreadable', { status: 500, body: { message: 'x' } }, /either not started yet or already ended/],
+  ])('cancel_test_generation when it is %s', async (_status, reply, words) => {
+    const { result, seen } = await run('cancel_test_generation', undefined, refusedWith('cancel', reply));
+    expect(errorOf(result)).toMatchObject({
+      code: 'simulation_resource_generation_not_running',
+      status: 409,
+      message: expect.stringMatching(words),
+    });
+    expect(seen.map(({ method }) => method)).toEqual(['POST', 'GET']);
+  });
+
+  it.each<[string, Reply, RegExp]>([
+    [
+      'PENDING',
+      at('PENDING'),
+      /^It has not started yet, so it has no question to answer yet\. It will still start\./,
+    ],
+    ['COMPLETED', at('COMPLETED'), /^It has already ended, so the answer was not used\./],
+    [
+      'started since',
+      at('RUNNING'),
+      /has started since\. get_test_generation shows whether it has a question/,
+    ],
+  ])('answer_test_question when it is %s', async (_status, reply, words) => {
+    const { result } = await run('answer_test_question', answer, refusedWith('answer', reply));
+    expect(errorOf(result).message).toMatch(words);
+  });
+
+  // The API answers a stop and an answer before the generation has read them, with its old status.
+  it('says it is stopping, not still writing, once a stop was taken', async () => {
+    const { data } = await run('cancel_test_generation', undefined, {
+      [`POST ${GENERATIONS}/${GENERATION_ID}/cancel`]: { status: 202, ...at('RUNNING') },
+    });
+    expect(data).toMatchObject({ status: 'RUNNING', summary: expect.stringMatching(/^It is stopping/) });
+  });
+
+  it('says the answer was sent, not that it still waits for one', async () => {
+    const { data } = await run('answer_test_question', answer, {
+      [`POST ${GENERATIONS}/${GENERATION_ID}/answer`]: { status: 202, ...at('NEEDS_INPUT') },
+    });
+    expect(data).toMatchObject({
+      status: 'NEEDS_INPUT',
+      summary: expect.stringMatching(/^The answer was sent/),
+    });
   });
 });
 

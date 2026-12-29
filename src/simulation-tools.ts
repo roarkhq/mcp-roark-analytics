@@ -31,12 +31,15 @@ import {
 import { requireUuid, requireWholeNumber } from './model-migration-tools';
 import { simulationOutputSchemas as schemas } from './simulation-output-schemas';
 import {
+  answeredGenerationSummary,
   autoOptimizationView,
   estimateSummary,
+  generationNotRunningText,
   generationView,
   pausingAnswerProblem,
   planView,
   refusalText,
+  stoppingGenerationView,
 } from './simulation-tools-helpers';
 import {
   ApiAgent,
@@ -193,6 +196,25 @@ const startOnce = async <T>(
     body: await read(Promise.resolve(data)),
     replayed: response.headers.get('idempotent-replayed') === 'true',
   };
+};
+
+/** Sends a stop or an answer to a generation, and explains a refusal by where the generation stands. */
+const sendToGeneration = async (
+  client: Roark,
+  id: string,
+  action: 'stop' | 'answer',
+  send: () => Promise<ApiBody<ApiGeneration>>,
+): Promise<ApiGeneration> => {
+  try {
+    return await read(send());
+  } catch (error) {
+    const { code, status } = toolErrorOf(error);
+    if (code !== 'simulation_resource_generation_not_running') throw error;
+    const generation = await read(client.get<ApiBody<ApiGeneration>>(`${GENERATIONS}/${id}`)).catch(
+      () => null,
+    );
+    throw new ToolError(generationNotRunningText(generation, action), { code, status });
+  }
 };
 
 const startNote = (replayed: boolean, started: string, readWith: string): string =>
@@ -565,7 +587,7 @@ export const simulationTools = (): McpTool[] => [
   tool(
     'cancel_test_generation',
     'Cancel test generation',
-    'Stops a test generation that is running. The flows and checks it has already made stay in the project, but no simulation is made from them. What it has used so far is still charged. One that has already ended cannot be stopped.',
+    'Stops a test generation that is running. The flows and checks it has already made stay in the project, but no simulation is made from them. What it has used so far is still charged. One that has not started yet cannot be stopped yet and will still start: try again in a moment. One that has already ended cannot be stopped.',
     objectSchema({ project: projectProperty, generationId: generationIdProperty }, ['generationId']),
     schemas.cancelTestGeneration,
     writeAnnotations('Cancel test generation'),
@@ -577,10 +599,11 @@ export const simulationTools = (): McpTool[] => [
     },
     async (reqContext, args) => {
       const id = requireUuid(args, 'generationId');
-      const generation = await read(
-        scopedClient(reqContext, args).post<ApiBody<ApiGeneration>>(`${GENERATIONS}/${id}/cancel`),
+      const client = scopedClient(reqContext, args);
+      const generation = await sendToGeneration(client, id, 'stop', () =>
+        client.post<ApiBody<ApiGeneration>>(`${GENERATIONS}/${id}/cancel`),
       );
-      return { data: generationView(generation, new Date()) };
+      return { data: stoppingGenerationView(generation, new Date()) };
     },
   ),
   tool(
@@ -790,11 +813,17 @@ export const simulationTools = (): McpTool[] => [
             'Leave questionId out for a test generation: it asks one question at a time.',
           );
         }
-        const generation = await read(
+        const generation = await sendToGeneration(client, id, 'answer', () =>
           client.post<ApiBody<ApiGeneration>>(`${GENERATIONS}/${id}/answer`, { body: { text } }),
         );
-        const { status, summary } = generationView(generation, new Date());
-        return { data: { generationId: id, autoOptimizationId: null, status, summary } };
+        return {
+          data: {
+            generationId: id,
+            autoOptimizationId: null,
+            status: generation.status,
+            summary: answeredGenerationSummary(generation),
+          },
+        };
       }
       const questionId = requireUuid(args, 'questionId');
       const problem = pausingAnswerProblem(
