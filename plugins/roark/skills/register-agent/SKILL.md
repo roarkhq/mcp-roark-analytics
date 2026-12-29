@@ -142,7 +142,8 @@ const { data: agent } = await client.agent.create({
 
 - Send `prompt`, or `jobDescription` for Roark to write the prompt and greeting.
 - Models and voice left out are picked for you. `client.agent.listOptions()`
-  lists the `llm`, `stt` and `tts` values the project can use.
+  lists the `llm`, `stt` and `tts` values the project can use. Tool and knowledge
+  base ids come from `client.tool.list()` and `client.knowledgeBase.list()`.
 - Nobody can reach the agent until it has a phone number or someone starts a
   conversation with it.
 
@@ -176,6 +177,8 @@ progress finish on the version they started on.
   `client.agent.getByID(agentId)`, edit it, and send all of it back.
 - `tools`, `knowledgeBases` and `settings.subAgents` replace the whole list. Use
   the add and remove fields for one item.
+- A knowledge base can be added once its `indexed` is true, which can take a
+  minute after it is created. Until then the update is refused; try again.
 - `update.outcome` says what happened: `PUBLISHED`, `SAVED_AS_DRAFT`, `UPDATED`
   (only fields without versions, such as the name) or `UNCHANGED`. Repeating a
   request is safe.
@@ -193,7 +196,8 @@ progress finish on the version they started on.
 **MCP note:** the plugin's named tools `create_agent`, `get_agent`,
 `update_agent`, `create_agent_endpoint`, `list_agents`, and
 `list_agent_endpoints` do the same as the calls above. `update_agent` always
-needs `saveAsDraft`. There is no named tool to delete an agent.
+needs `saveAsDraft`. `list_agent_options` lists the voices, models, transcribers,
+tools and knowledge bases to choose from; send the `value` of a row as it is. There is no named tool to delete an agent.
 
 ## Next
 

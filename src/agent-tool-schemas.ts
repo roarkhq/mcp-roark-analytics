@@ -9,6 +9,7 @@
 // are enums.
 
 import type { Roark } from '@roarkanalytics/sdk';
+import type { AgentOptionKind } from './agent-options';
 
 export type AgentCreateParams = Parameters<Roark['agent']['create']>[0];
 export type AgentUpdateParams = NonNullable<Parameters<Roark['agent']['update']>[1]>;
@@ -51,7 +52,8 @@ const CAPABILITIES = [
   'OUTBOUND_CALLING',
 ] as const satisfies readonly NonNullable<AgentUpdateParams['capabilities']>[number][];
 
-const OPTIONS_HINT = 'GET /v1/agent/options lists what the project can use.';
+/** Names the tool that lists the values, and the kind it lists them under. */
+const fromOptions = (kind: AgentOptionKind) => `From list_agent_options with kind ${kind}.`;
 
 const string = (description: string) => ({ type: 'string', description });
 const nullableString = (description: string) => ({ type: ['string', 'null'], description });
@@ -233,7 +235,7 @@ const settingsFields = {
 } satisfies FieldsOf<SettingsParams>;
 
 const stt = object(
-  `The transcriber the agent hears with. ${OPTIONS_HINT}`,
+  `The transcriber the agent hears with. ${fromOptions('transcribers')}`,
   { provider: sttProvider, model: string('Transcriber model id, such as nova-3.') } satisfies FieldsOf<
     NonNullable<AgentUpdateParams['stt']>
   >,
@@ -241,7 +243,7 @@ const stt = object(
 );
 
 const llm = object(
-  `The text model the agent thinks with. ${OPTIONS_HINT}`,
+  `The text model the agent thinks with. ${fromOptions('models')}`,
   { provider: llmProvider, model: string('Text model id, such as gpt-4.1.') } satisfies FieldsOf<
     NonNullable<AgentUpdateParams['llm']>
   >,
@@ -249,7 +251,7 @@ const llm = object(
 );
 
 const tts = object(
-  `The voice the agent speaks with. ${OPTIONS_HINT}`,
+  `The voice the agent speaks with. ${fromOptions('voices')}`,
   {
     provider: ttsProvider,
     voiceId,
@@ -303,9 +305,11 @@ export const agentCreateFields = {
   stt,
   llm,
   tts,
-  tools: strings("With provider roark: ids of the project's tools the agent can call."),
+  tools: strings(
+    `With provider roark: ids of the project's tools the agent can call. ${fromOptions('tools')}`,
+  ),
   knowledgeBases: strings(
-    "With provider roark: ids of the project's knowledge bases the agent answers from.",
+    `With provider roark: ids of the project's knowledge bases the agent answers from. ${fromOptions('knowledge_bases')}`,
   ),
   settings: {
     type: 'object',
@@ -350,11 +354,13 @@ export const agentUpdateFields = {
   stt,
   llm,
   tts,
-  addTools: toolRefs('Tools to give the main agent, keeping the ones it has. Not together with tools.'),
+  addTools: toolRefs(
+    `Tools to give the main agent, keeping the ones it has. ${fromOptions('tools')} Not together with tools.`,
+  ),
   removeTools: strings('Ids of tools to take from the main agent. Not together with tools.'),
   tools: toolRefs("Replaces the main agent's whole list of tools. An empty array removes them all."),
   addKnowledgeBases: knowledgeBaseRefs(
-    'Knowledge bases to give the agent, keeping the ones it has. Not together with knowledgeBases.',
+    `Knowledge bases to give the agent, keeping the ones it has. ${fromOptions('knowledge_bases')} Not together with knowledgeBases.`,
   ),
   removeKnowledgeBases: strings(
     'Ids of knowledge bases to take from the agent. Not together with knowledgeBases.',

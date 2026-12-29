@@ -11,6 +11,9 @@ type Schema = { type?: string | string[]; properties?: Record<string, Schema>; i
 
 const sdkResources = path.dirname(require.resolve('@roarkanalytics/sdk/resources/agent.js'));
 
+// list_agent_options puts its own rows together, so it is checked against the type it returns.
+const agentOptions = path.resolve(__dirname, '../src/agent-options.ts');
+
 const responseTypes: Record<keyof typeof directoryOutputSchemas, [string, string]> = {
   listProjects: ['project', 'ProjectListResponse'],
   listAgents: ['agent', 'AgentListResponse'],
@@ -24,6 +27,7 @@ const responseTypes: Record<keyof typeof directoryOutputSchemas, [string, string
   listPersonas: ['simulation-persona', 'SimulationPersonaListResponse'],
   listCustomerFlows: ['customer-flow', 'CustomerFlowListResponse'],
   listSimulationEnvironments: ['simulation-environment', 'SimulationEnvironmentListResponse'],
+  listAgentOptions: [agentOptions, 'AgentOptionsPage'],
   getAgent: ['agent', 'AgentGetByIDResponse'],
   createAgent: ['agent', 'AgentCreateResponse'],
   updateAgent: ['agent', 'AgentUpdateResponse'],
@@ -33,7 +37,8 @@ const responseTypes: Record<keyof typeof directoryOutputSchemas, [string, string
   runSimulation: ['simulation', 'SimulationRunResponse'],
 };
 
-const fileFor = (resource: string) => path.join(sdkResources, `${resource}.d.ts`);
+const fileFor = (resource: string) =>
+  path.isAbsolute(resource) ? resource : path.join(sdkResources, `${resource}.d.ts`);
 
 const mismatches = (): string[] => {
   const files = [...new Set(Object.values(responseTypes).map(([resource]) => fileFor(resource)))];

@@ -78,6 +78,7 @@ const READS = [
   'list_projects',
   'list_agents',
   'get_agent',
+  'list_agent_options',
   'list_agent_endpoints',
   'list_calls',
   'get_call',

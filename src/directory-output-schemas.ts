@@ -362,6 +362,41 @@ export const directoryOutputSchemas = {
   listPersonas: list('Personas on this page.', persona, paginationWithTotal),
   listCustomerFlows: list('Customer flows on this page.', customerFlow, paginationWithTotal),
   listSimulationEnvironments: list('Environments on this page.', environment, paginationWithTotal),
+  listAgentOptions: {
+    type: 'object',
+    properties: {
+      data: array(
+        'Rows on this page. Which fields a row has depends on the kind.',
+        object('One voice, model, transcriber, tool, or knowledge base.', {
+          id: string('Its id.'),
+          name: string('Its name.'),
+          value: {
+            type: ['object', 'string'],
+            description: 'What create_agent and update_agent take, as it is.',
+          },
+          provider: string('Voices, models, and transcribers: who provides it.'),
+          languages: array(
+            'Voices: the languages it speaks, as ISO 639-1. Empty when the provider names none.',
+            string('A language.'),
+          ),
+          gender: nullableString('Voices: female or male. null when it is not known.'),
+          accent: nullableString('Voices: the accent. null when it is not known.'),
+          age: string('Voices: how old it sounds.'),
+          previewUrl: nullableString('Voices: a recording of it. null when there is none.'),
+          chat: boolean('Models: whether it can run chats.'),
+          description: nullableString('Voices, tools, and knowledge bases: what it is.'),
+          status: string(
+            'Tools: READY, or NEEDS_SETUP when an agent cannot go live with it yet. Knowledge bases: READY, PROCESSING, PENDING_UPLOAD, or FAILED.',
+          ),
+          agentId: nullableString('Tools: the agent it was made for. null for the whole project.'),
+          indexed: boolean('Knowledge bases: whether an agent can go live with it yet.'),
+        }),
+      ),
+      pagination: paginationWithTotal,
+      note: string('Present when there are more rows than shown, or when nothing matched.'),
+    },
+    required: ['data', 'pagination'],
+  } as OutputSchema,
   getAgent: single(object('The agent.', agentSettingsFields)),
   createAgent: single(object('The created agent.', agentSettingsFields)),
   updateAgent: single(

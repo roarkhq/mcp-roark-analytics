@@ -209,6 +209,10 @@ const responses: Record<string, unknown> = {
     ],
     pagination,
   },
+  list_agent_options: {
+    data: [{ id: 'kb1', name: 'Opening hours', description: null, status: 'READY', indexed: false }],
+    pagination,
+  },
   get_agent: { data: builtAgent },
   create_agent: { data: builtAgent },
   update_agent: {
@@ -261,6 +265,7 @@ const inputs: Record<string, Record<string, unknown>> = {
   list_call_metrics: { callId: 'c1' },
   get_simulation_results: { jobId: 'j1' },
   search_docs: { query: 'create a persona', language: 'typescript' },
+  list_agent_options: { kind: 'knowledge_bases' },
   get_agent: { agentId },
   create_agent: { name: 'Front desk' },
   update_agent: { agentId, saveAsDraft: false, prompt: 'You are the front desk.' },
@@ -375,7 +380,7 @@ describe('directory tool annotations', () => {
 });
 
 // Tools that return the response body with fields of their own beside it.
-const ADDS_TO_RESPONSE = ['create_replay_set', 'estimate_model_migration'];
+const ADDS_TO_RESPONSE = ['create_replay_set', 'estimate_model_migration', 'list_agent_options'];
 
 describe('directory tool output schemas', () => {
   const tools = directory();
