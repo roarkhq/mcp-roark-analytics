@@ -7,6 +7,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { DIRECTORY_SERVER_INSTRUCTIONS, directoryServerInstructions } from '../src/directory-tools';
 import { parseCLIOptions, parseQueryOptions } from '../src/options';
 import { newMcpServer, selectTools } from '../src/server';
+import { simulationTools } from '../src/simulation-tools';
 import { McpTool } from '../src/types';
 import {
   MIGRATION_ID,
@@ -851,7 +852,7 @@ describe('model migration tool descriptions', () => {
 });
 
 describe('model migration tools: off unless the server is started with them', () => {
-  const ORIGINAL = [
+  const ALWAYS = [
     'search_docs',
     'list_projects',
     'list_agents',
@@ -870,22 +871,23 @@ describe('model migration tools: off unless the server is started with them', ()
     'create_persona',
     'create_customer_flow',
     'run_simulation',
+    ...simulationTools().map(({ tool }) => tool.name),
   ];
   const names = (options: Parameters<typeof selectTools>[0]) =>
     selectTools(options)
       .map(({ tool }) => tool.name)
       .sort();
 
-  it('lists only the tools 4.44.7 lists when the option is unset or false', () => {
-    expect(names({ toolSurface: 'directory', codeExecutionMode: 'local' })).toEqual([...ORIGINAL].sort());
+  it('lists none of them when the option is unset or false', () => {
+    expect(names({ toolSurface: 'directory', codeExecutionMode: 'local' })).toEqual([...ALWAYS].sort());
     expect(
       names({ toolSurface: 'directory', codeExecutionMode: 'local', modelMigrationTools: false }),
-    ).toEqual([...ORIGINAL].sort());
+    ).toEqual([...ALWAYS].sort());
   });
 
   it('lists the sixteen when the option is true, on the directory surface only', () => {
     const on = names({ toolSurface: 'directory', codeExecutionMode: 'local', modelMigrationTools: true });
-    expect(on).toHaveLength(ORIGINAL.length + 16);
+    expect(on).toHaveLength(ALWAYS.length + 16);
     expect(on).toEqual(expect.arrayContaining(tools.map(({ tool }) => tool.name)));
     expect(names({ toolSurface: 'code', codeExecutionMode: 'local', modelMigrationTools: true })).toEqual([
       'execute',

@@ -12,6 +12,7 @@ import Roark from '@roarkanalytics/sdk';
 import { codeTool } from './code-tool';
 import { directoryServerInstructions, directoryTools, errorResult } from './directory-tools';
 import { modelMigrationTools as modelMigrationToolList } from './model-migration-tools';
+import { simulationTools } from './simulation-tools';
 import docsSearchTool from './docs-search-tool';
 import { setLocalSearch } from './docs-search-tool';
 import { LocalDocsSearch } from './local-docs-search';
@@ -235,7 +236,7 @@ export function selectTools(options?: McpOptions): McpTool[] {
     // `includeCodeTool` cannot put `execute` back on this surface. The directory
     // endpoint is the one Claude reviews, and a query or header that re-enabled
     // arbitrary SDK code would put a mixed read/write tool back in front of it.
-    includedTools.push(...directoryTools());
+    includedTools.push(...directoryTools(), ...simulationTools());
     // Dark until the process is started with the option: see McpOptions.modelMigrationTools.
     if (options?.modelMigrationTools === true) includedTools.push(...modelMigrationToolList());
   } else if (options?.includeCodeTool ?? true) {

@@ -191,13 +191,13 @@ const plainRefusals =
 
 // ── Inputs ──────────────────────────────────────────────────────────────────────────────────────
 
-const requireUuid = (args: Record<string, unknown>, key: string): string => {
+export const requireUuid = (args: Record<string, unknown>, key: string): string => {
   const value = requireString(args, key);
   if (!UUID_PATTERN.test(value)) throw new ToolInputError(`${key} must be a UUID.`);
   return value;
 };
 
-const requireWholeNumber = (
+export const requireWholeNumber = (
   args: Record<string, unknown>,
   key: string,
   { min, max }: { min: number; max: number },
