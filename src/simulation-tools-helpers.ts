@@ -122,6 +122,50 @@ export const generationView = (generation: ApiGeneration, now: Date) => {
   };
 };
 
+const GENERATION_LIVE = ['RUNNING', 'NEEDS_INPUT'];
+
+/** A generation that was just asked to stop. The API answers before it has, with the status it had. */
+export const stoppingGenerationView = (generation: ApiGeneration, now: Date) => {
+  const view = generationView(generation, now);
+  if (!GENERATION_LIVE.includes(generation.status)) return view;
+  return {
+    ...view,
+    question: null,
+    summary:
+      'It is stopping, which can take a moment: get_test_generation shows CANCELLED once it has. The flows and checks it had already made are kept; no simulation is made from them.',
+  };
+};
+
+/** Where a generation stands once an answer was sent. The API answers before it has been read. */
+export const answeredGenerationSummary = (generation: ApiGeneration): string =>
+  generation.status === 'NEEDS_INPUT' ?
+    'The answer was sent, and it goes on once it has read it. Do not send it again: get_test_generation shows where it stands.'
+  : generationSummary(generation);
+
+/**
+ * Why a generation could not be stopped or answered. The API refuses one that has not started and
+ * one that has ended with the same code, so this goes by the status read after the refusal, or null
+ * when that could not be read.
+ */
+export const generationNotRunningText = (
+  generation: ApiGeneration | null,
+  action: 'stop' | 'answer',
+): string => {
+  const ended = action === 'stop' ? 'so there was nothing to stop' : 'so the answer was not used';
+  if (generation === null) {
+    return 'Nothing was changed: it has either not started yet or already ended. get_test_generation shows which.';
+  }
+  if (generation.status === 'PENDING') {
+    return action === 'stop' ?
+        'It has not started yet, so it cannot be stopped yet. It will still start. Try again in a moment.'
+      : 'It has not started yet, so it has no question to answer yet. It will still start. get_test_generation shows a question once it asks one.';
+  }
+  if (GENERATION_LIVE.includes(generation.status)) {
+    return `Nothing was changed: it had not started yet, and has started since. ${action === 'stop' ? 'Try again now to stop it.' : 'get_test_generation shows whether it has a question.'}`;
+  }
+  return `It has already ended, ${ended}. ${generationSummary(generation)}`;
+};
+
 // ── Auto-optimization ───────────────────────────────────────────────────────────────────────────
 
 const NOTHING_FURTHER = 'No further rounds are started or charged.';
@@ -325,16 +369,10 @@ export const planView = (plan: ApiPlan, found: PlanLookups) => {
 const detailOf = (details: Record<string, unknown> | undefined, key: string): unknown => details?.[key];
 
 /** What a refusal these tools know means, or undefined for one that is passed on as the API words it. */
-const knownRefusal = (
-  code: string,
-  message: string,
-  details: Record<string, unknown> | undefined,
-): string | undefined => {
+const knownRefusal = (code: string, details: Record<string, unknown> | undefined): string | undefined => {
   switch (code) {
     case 'simulation_resource_generation_in_progress':
       return 'Nothing was started: this agent already has a test generation running, and it can have only one at a time. A new agent gets one by itself. Follow it with get_test_generation and the agentId.';
-    case 'simulation_resource_generation_not_running':
-      return `Nothing was changed. ${message}`;
     case 'simulation_resource_generation_not_waiting':
       return 'The answer was not used: it is not waiting for one. Either somebody has answered, or it went ahead with its default. get_test_generation shows where it stands.';
     case 'simulation_auto_optimization_in_progress': {
@@ -372,7 +410,7 @@ export const refusalText = (
   operation: 'read' | 'write',
 ): string | null => {
   const { code, status, message, details } = refusal;
-  const known = knownRefusal(code, message, details);
+  const known = knownRefusal(code, details);
   if (known !== undefined) return known;
   if (code === 'insufficient_permissions' || code === 'permission_denied') {
     return `This connection may not do this. It needs ${words.needs}. A project admin signs the connector in again and grants it on the consent page. Roark said: ${message}`;

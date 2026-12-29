@@ -180,7 +180,12 @@ export const simulationOutputSchemas = {
       generationFields,
     ),
   ),
-  cancelTestGeneration: single(object('The test generation, stopping.', generationFields)),
+  cancelTestGeneration: single(
+    object(
+      'The test generation, stopping. status can still read RUNNING or NEEDS_INPUT for a moment.',
+      generationFields,
+    ),
+  ),
   estimateAutoOptimization: single(
     object('The estimate.', {
       planId,
@@ -215,7 +220,9 @@ export const simulationOutputSchemas = {
     object('What the answer did.', {
       generationId: nullableString('The test generation answered. null for an auto-optimization.'),
       autoOptimizationId: nullableString('The auto-optimization answered. null for a test generation.'),
-      status: string('Its status after the answer.'),
+      status: string(
+        'Its status as of this response. A test generation can take a moment to read the answer.',
+      ),
       summary: string('Where it stands now, in words to pass on.'),
     }),
   ),
