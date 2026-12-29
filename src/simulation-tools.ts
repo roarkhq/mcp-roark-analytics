@@ -24,7 +24,6 @@ import {
   optionalString,
   projectProperty,
   readAnnotations,
-  requireString,
   scopedClient,
   toolErrorOf,
   writeAnnotations,
@@ -111,8 +110,9 @@ const optionalText = (args: Args, key: string, max: number): string | undefined 
 };
 
 const requireText = (args: Args, key: string, max: number): string => {
-  requireString(args, key);
-  return optionalText(args, key, max) ?? '';
+  const value = (optionalText(args, key, max) ?? '').trim();
+  if (value === '') throw new ToolInputError(`${key} is required and must not be blank.`);
+  return value;
 };
 
 const optionalBoolean = (args: Args, key: string): boolean | undefined => {
@@ -232,18 +232,22 @@ const lookUp = async <K, V>(
   return { found, failed: all.length - found.size };
 };
 
-const liveAutoOptimizationsByPlan = async (client: Roark): Promise<Map<string, string> | null> => {
+/** The first page of each live status. `more` when there are others, which the caller has to say. */
+const liveAutoOptimizationsByPlan = async (
+  client: Roark,
+): Promise<{ byPlan: Map<string, string>; more: boolean } | null> => {
   try {
     const pages = await Promise.all(
       ['RUNNING', 'NEEDS_INPUT'].map((status): Promise<ApiPage<ApiAutoOptimization>> =>
         client.get(AUTO_OPTIMIZATIONS, { query: { status, limit: AUTO_OPTIMIZATION_PAGE_SIZE } }),
       ),
     );
-    return new Map(
+    const byPlan = new Map(
       pages.flatMap(({ data }) =>
         data.flatMap((run) => (run.simulationRunPlanId ? [[run.simulationRunPlanId, run.id] as const] : [])),
       ),
     );
+    return { byPlan, more: pages.some(({ pagination }) => pagination?.hasMore === true) };
   } catch {
     return null;
   }
@@ -254,7 +258,7 @@ const lookUpAround = async (
   client: Roark,
   plans: ApiPlan[],
 ): Promise<{ found: PlanLookups; notes: string[] }> => {
-  const [endpoints, lastRuns, liveAutoOptimizations] = await Promise.all([
+  const [endpoints, lastRuns, live] = await Promise.all([
     lookUp(
       plans.flatMap((plan) => (plan.agentEndpoints ?? []).map(({ id }) => id)),
       (id) => read(client.get<ApiBody<ApiEndpoint>>(`/v1/agent/endpoint/${id}`)),
@@ -279,15 +283,18 @@ const lookUpAround = async (
       endpoints: endpoints.found,
       agentNames: agents.found,
       lastRuns: lastRuns.found,
-      liveAutoOptimizations,
+      liveAutoOptimizations: live?.byPlan ?? null,
     },
     notes: [
       ...(endpoints.failed + agents.failed > 0 ? ['The agent of some simulations could not be read.'] : []),
       ...(lastRuns.failed > 0 ?
         ['The last run of some simulations could not be read, so null there does not mean never run.']
       : []),
-      ...(liveAutoOptimizations === null ?
-        ['Whether a simulation is being auto-optimized now could not be read.']
+      ...(live === null ? ['Whether a simulation is being auto-optimized now could not be read.'] : []),
+      ...(live?.more ?
+        [
+          'So many auto-optimizations are under way that not all were looked at: one of these simulations may be in one without it being shown. estimate_auto_optimization says for sure.',
+        ]
       : []),
     ],
   };
