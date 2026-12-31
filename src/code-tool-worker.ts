@@ -251,6 +251,7 @@ const fuse = new Fuse(
     'client.autoimproveJob.answerQuestion',
     'client.autoimproveJob.cancel',
     'client.autoimproveJob.create',
+    'client.autoimproveJob.createPullRequest',
     'client.autoimproveJob.dismiss',
     'client.autoimproveJob.getByID',
     'client.autoimproveJob.list',
