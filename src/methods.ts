@@ -1241,6 +1241,24 @@ export const sdkMethods: SdkMethod[] = [
     httpPath: '/v1/agent/{agentId}/prompts/{promptId}/versions',
   },
   {
+    clientCallName: 'client.agentDeviceToolList.update',
+    fullyQualifiedName: 'agentDeviceToolList.update',
+    httpMethod: 'put',
+    httpPath: '/v1/agent/{agentId}/device-tool-list',
+  },
+  {
+    clientCallName: 'client.agentDeviceToolList.delete',
+    fullyQualifiedName: 'agentDeviceToolList.delete',
+    httpMethod: 'delete',
+    httpPath: '/v1/agent/{agentId}/device-tool-list',
+  },
+  {
+    clientCallName: 'client.agentDeviceToolList.get',
+    fullyQualifiedName: 'agentDeviceToolList.get',
+    httpMethod: 'get',
+    httpPath: '/v1/agent/{agentId}/device-tool-list',
+  },
+  {
     clientCallName: 'client.agentTimeline.get',
     fullyQualifiedName: 'agentTimeline.get',
     httpMethod: 'get',
