@@ -875,6 +875,12 @@ export const sdkMethods: SdkMethod[] = [
     httpPath: '/v1/autoimprove/job/{jobId}/cancel',
   },
   {
+    clientCallName: 'client.autoimproveJob.createPullRequest',
+    fullyQualifiedName: 'autoimproveJob.createPullRequest',
+    httpMethod: 'post',
+    httpPath: '/v1/autoimprove/job/{jobId}/pull-request',
+  },
+  {
     clientCallName: 'client.autoimproveJob.dismiss',
     fullyQualifiedName: 'autoimproveJob.dismiss',
     httpMethod: 'post',
