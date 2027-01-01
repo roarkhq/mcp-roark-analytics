@@ -187,7 +187,7 @@ const endedText = (run: ApiAutoOptimization): string => {
       return `Finished: another round would have passed the spending cap of ${usd(run.spendCapUsdMicros)}.`;
     case 'BLOCKED':
       if (paused && paused.wasDefault === true) {
-        return `Nobody answered "${paused.text}" within ${PAUSE_ANSWER_MINUTES} minutes, so it stopped. Nothing failed. ${NOTHING_FURTHER} Once the agent can be reached, it can be started again.`;
+        return `None of the last round's conversations with the agent worked, and nobody answered "${paused.text}" within ${PAUSE_ANSWER_MINUTES} minutes, so it stopped. ${NOTHING_FURTHER} Check that the agent can be reached before starting again.`;
       }
       return `${run.statusLine ?? 'Stopped: it could not go on'}. ${NOTHING_FURTHER}`;
     default:
