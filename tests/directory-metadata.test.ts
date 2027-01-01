@@ -8,6 +8,7 @@ import type { LocalDocsSearch } from '../src/local-docs-search';
 import { initMcpServer, newMcpServer, selectTools } from '../src/server';
 import { McpRequestContext, McpTool } from '../src/types';
 import { modelMigrationInputs, modelMigrationResponses } from './fixtures/model-migration';
+import { simulationInputs } from './fixtures/simulation-tools';
 
 configureLogger({ level: 'fatal', pretty: false });
 
@@ -349,7 +350,8 @@ describe('directory tool annotations', () => {
 
   // run_simulation places phone calls; a model migration's start and continue send the recorded
   // requests to the model providers, a higher cap lets a running one send more, and an answer
-  // with a confirmed cost starts a re-run.
+  // with a confirmed cost starts a re-run. Generating tests reads a website and can place calls, an
+  // auto-optimization places them, and an answer can let it go on.
   it('marks only the tools that reach outside Roark as open-world', () => {
     const openWorld = tools
       .filter(({ tool }) => tool.annotations?.openWorldHint)
@@ -357,9 +359,12 @@ describe('directory tool annotations', () => {
       .sort();
     expect(openWorld).toEqual([
       'answer_model_migration_question',
+      'answer_test_question',
       'continue_model_migration',
+      'generate_agent_tests',
       'run_simulation',
       'set_model_migration_spend_cap',
+      'start_auto_optimization',
       'start_model_migration',
     ]);
   });
@@ -386,7 +391,10 @@ describe('directory tool output schemas', () => {
     for (const { tool } of withOutput) {
       expect([tool.name, tool.outputSchema?.type]).toEqual([tool.name, 'object']);
     }
-    expect(Object.keys(responses).sort()).toEqual(withOutput.map(({ tool }) => tool.name).sort());
+    // The simulation tools reshape what they read: tests/simulation-tools.test.ts checks theirs.
+    expect([...Object.keys(responses), ...Object.keys(simulationInputs)].sort()).toEqual(
+      withOutput.map(({ tool }) => tool.name).sort(),
+    );
   });
 
   it.each(Object.keys(responses))(
