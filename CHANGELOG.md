@@ -5,8 +5,7 @@
 
 ### Features
 
-* **mcp:** the hosted connector can write an agent's tests and auto-optimize a simulation: `list_simulation_plans`, `generate_agent_tests`, `get_test_generation`, `cancel_test_generation`, `estimate_auto_optimization`, `start_auto_optimization`, `get_auto_optimization`, `cancel_auto_optimization` and `answer_test_question`
-* **mcp:** the two paid starts need `costConfirmed` and a `requestKey`: a repeated call with the same key starts nothing twice for 24 hours
+* **mcp:** the hosted connector can write an agent's tests and auto-optimize a saved simulation. Both are paid, and start only once the customer has agreed to the cost
 
 ## [4.44.17](https://github.com/roarkhq/mcp-roark-analytics/compare/v4.44.16...v4.44.17) (2026-12-23)
 
