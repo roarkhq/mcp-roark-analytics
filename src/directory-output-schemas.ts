@@ -362,6 +362,43 @@ export const directoryOutputSchemas = {
   listPersonas: list('Personas on this page.', persona, paginationWithTotal),
   listCustomerFlows: list('Customer flows on this page.', customerFlow, paginationWithTotal),
   listSimulationEnvironments: list('Environments on this page.', environment, paginationWithTotal),
+  listAgentOptions: {
+    type: 'object',
+    properties: {
+      data: array(
+        'Rows on this page.',
+        object('One option.', {
+          id: string('Its id.'),
+          name: string('Its name.'),
+          value: {
+            type: ['object', 'string'],
+            description: 'Pass this unchanged to create_agent or update_agent.',
+          },
+          provider: string('Voices, models, and transcribers: the provider.'),
+          languages: array(
+            'Voices: the languages it speaks, as ISO 639-1. Empty when not known.',
+            string('A language.'),
+          ),
+          gender: nullableString('Voices: female or male.'),
+          accent: nullableString('Voices: the accent.'),
+          age: string('Voices: how old it sounds.'),
+          previewUrl: nullableString('Voices: a link to a sample.'),
+          chat: boolean('Models: whether it can run chats.'),
+          description: nullableString('Voices, tools, and knowledge bases: the description.'),
+          status: string(
+            'Tools: READY, or NEEDS_SETUP when an agent cannot go live with it. Knowledge bases: READY, PROCESSING, PENDING_UPLOAD, or FAILED.',
+          ),
+          agentId: nullableString('Tools: the agent it was made for. null for the whole project.'),
+          indexed: boolean(
+            'Knowledge bases: whether an agent can go live with it. Can take a minute after it is added.',
+          ),
+        }),
+      ),
+      pagination: paginationWithTotal,
+      note: string('How to see more rows, or what to try when nothing matched.'),
+    },
+    required: ['data', 'pagination'],
+  } as OutputSchema,
   getAgent: single(object('The agent.', agentSettingsFields)),
   createAgent: single(object('The created agent.', agentSettingsFields)),
   updateAgent: single(

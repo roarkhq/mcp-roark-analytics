@@ -139,7 +139,7 @@ The skills' TypeScript examples are `@roarkanalytics/sdk` calls.
 
 - **Claude Code plugin (default).** Connects to Roark's hosted MCP at
   `https://mcp.roark.ai/mcp` and signs in through the browser. It exposes
-  named tools: `list_projects`, `list_agents`, `get_agent`,
+  named tools: `list_projects`, `list_agents`, `get_agent`, `list_agent_options`,
   `list_agent_endpoints`, `list_calls`, `get_call`, `get_call_transcript`, `list_call_metrics`,
   `list_metric_definitions`, `get_simulation_results`, `list_personas`,
   `list_customer_flows`, `list_simulation_environments`, `search_docs`, and the

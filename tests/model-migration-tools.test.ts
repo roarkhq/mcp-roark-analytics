@@ -899,6 +899,7 @@ describe('model migration tools: off unless the server is started with them', ()
     'list_projects',
     'list_agents',
     'get_agent',
+    'list_agent_options',
     'list_agent_endpoints',
     'list_calls',
     'get_call',

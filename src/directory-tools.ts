@@ -19,6 +19,16 @@ import {
   asTextContentResult,
 } from './types';
 import {
+  AGENT_OPTION_KINDS,
+  type AgentOptionsPage,
+  knowledgeBasePage,
+  modelRows,
+  pageOf,
+  toolRows,
+  transcriberRows,
+  voiceRows,
+} from './agent-options';
+import {
   type AgentCreateParams,
   type AgentUpdateParams,
   agentCreateFields,
@@ -62,7 +72,7 @@ export const DIRECTORY_SERVER_INSTRUCTIONS =
   'This server reads agents, calls, transcripts, simulation results, and metrics, ' +
   'and it can create and update agents, create phone endpoints, personas, and customer flows, and start simulations, in the signed-in account. ' +
   'Each tool does one of those things. ' +
-  'An agent is run either by Roark (provider roark) or by the customer. For one Roark runs, get_agent returns its live prompt, voice, models, tools, knowledge bases, and settings, and update_agent changes any of them in one call, live or as a draft. ' +
+  'An agent is run either by Roark (provider roark) or by the customer. For one Roark runs, get_agent returns its live prompt, voice, models, tools, knowledge bases, and settings, and update_agent changes any of them in one call, live or as a draft. list_agent_options lists the choices. ' +
   'Tools that act inside a project take a project id. When the person has more than one project, name the one they mean. Left out, a tool acts on the project the connection is pinned to, else on the default project of the credential, and a write is refused while the credential reaches more than one project. ' +
   'list_projects returns the projects this credential can use.';
 
@@ -974,6 +984,40 @@ const buildAgentUpdateBody = (args: Record<string, unknown>): AgentUpdateParams 
   return body as AgentUpdateParams;
 };
 
+const AGENT_OPTIONS_DEFAULT_LIMIT = 20;
+/** The most GET /v1/knowledge-base takes, kept for every kind so that one limit holds for all. */
+const AGENT_OPTIONS_MAX_LIMIT = 50;
+
+/** One GET per kind. The API returns every list but the knowledge bases whole, so those are paged here. */
+const listAgentOptions = async (client: Roark, args: Record<string, unknown>): Promise<AgentOptionsPage> => {
+  const kind = requireEnum(args, 'kind', AGENT_OPTION_KINDS);
+  const searchText = optionalString(args, 'searchText');
+  const after = optionalString(args, 'after');
+  const limit = optionalLimit(args) ?? AGENT_OPTIONS_DEFAULT_LIMIT;
+  if (limit > AGENT_OPTIONS_MAX_LIMIT) {
+    throw new ToolInputError(`limit must be at most ${AGENT_OPTIONS_MAX_LIMIT}.`);
+  }
+  if (kind === 'knowledge_bases') {
+    return knowledgeBasePage(
+      await client.knowledgeBase.list(omitUndefined({ searchText, after, limit })),
+      searchText,
+    );
+  }
+  if (after !== undefined && !/^\d+$/.test(after)) {
+    throw new ToolInputError('after must be pagination.nextCursor from a response for the same kind.');
+  }
+  const page = { searchText, offset: Number(after ?? 0), limit };
+  // An agent is never given a built-in tool: it ends calls and presses keys through its settings.
+  if (kind === 'tools')
+    return pageOf(toolRows((await client.tool.list({ includeBuiltIn: 'false' })).data), page);
+  const { data: options } = await client.agent.listOptions();
+  const rows =
+    kind === 'voices' ? voiceRows(options)
+    : kind === 'models' ? modelRows(options)
+    : transcriberRows(options);
+  return pageOf(rows, page);
+};
+
 const buildEndpointBody = (args: Record<string, unknown>): AgentEndpointCreateParams => {
   const outboundDialType = optionalEnum(args, 'outboundDialType', ['NONE', 'HTTP_REQUEST'] as const);
   const outboundDialHttpRequestDefinitionId = optionalString(args, 'outboundDialHttpRequestDefinitionId');
@@ -1053,6 +1097,36 @@ export function directoryTools(): McpTool[] {
       readAnnotations('Get agent'),
       readMeta('agent', '/v1/agent/{agentId}'),
       async (reqContext, args) => scopedClient(reqContext, args).agent.getByID(requireAgentId(args)),
+    ),
+    defineTool(
+      'list_agent_options',
+      'List agent options',
+      'Lists the voices, text models, transcribers, tools, or knowledge bases to choose from for an agent Roark runs. Pass the value of a row unchanged to create_agent or update_agent: a voice as tts, a model as llm, a transcriber as stt. An agent cannot go live with a tool whose status is NEEDS_SETUP, or with a knowledge base until indexed is true.',
+      objectSchema(
+        {
+          project: projectProperty,
+          kind: { type: 'string', enum: [...AGENT_OPTION_KINDS], description: 'What to list.' },
+          searchText: {
+            type: 'string',
+            description:
+              'Search by name, description, or provider, and voices also by language, gender, or accent, such as "spanish female". Every word has to match. Knowledge bases match the exact phrase in the name or description.',
+          },
+          ...paging(AGENT_OPTIONS_DEFAULT_LIMIT),
+          limit: {
+            type: 'integer',
+            minimum: 1,
+            maximum: AGENT_OPTIONS_MAX_LIMIT,
+            default: AGENT_OPTIONS_DEFAULT_LIMIT,
+            description: `Page size, at most ${AGENT_OPTIONS_MAX_LIMIT}.`,
+          },
+        },
+        ['kind'],
+      ),
+      directoryOutputSchemas.listAgentOptions,
+      readAnnotations('List agent options'),
+      // The voices, models and transcribers. Tools are GET /v1/tool, knowledge bases GET /v1/knowledge-base.
+      readMeta('agent', '/v1/agent/options'),
+      async (reqContext, args) => listAgentOptions(scopedClient(reqContext, args), args),
     ),
     defineTool(
       'list_agent_endpoints',
@@ -1344,7 +1418,7 @@ export function directoryTools(): McpTool[] {
     defineTool(
       'create_agent',
       'Create agent',
-      'Creates an agent in a Roark project. Each call adds a new agent. With provider roark, Roark runs the agent and its first version is live when this returns: it needs a prompt, or a jobDescription for Roark to write one from. Without it, you run the agent and Roark tests and monitors it, and only a name is needed. Returns the created agent, including its id. Does not create an endpoint; create_agent_endpoint does.',
+      'Creates an agent in a Roark project. Each call adds a new agent. With provider roark, Roark runs the agent and its first version is live when this returns: it needs a prompt, or a jobDescription for Roark to write one from. Without it, you run the agent and Roark tests and monitors it, and only a name is needed. Voices, models, tools, and knowledge bases come from list_agent_options. Returns the created agent, including its id. Does not create an endpoint; create_agent_endpoint does.',
       objectSchema({ project: projectProperty, ...agentCreateFields }, ['name']),
       directoryOutputSchemas.createAgent,
       writeAnnotations('Create agent'),
@@ -1357,7 +1431,7 @@ export function directoryTools(): McpTool[] {
     defineTool(
       'update_agent',
       'Update agent',
-      "Changes one agent in a Roark project: its prompt, greeting, voice, models, turn taking, tools, knowledge bases, other settings, or its name and description. Fields left out stay as they are. For an agent Roark runs (provider roark), saveAsDraft decides whether the change goes live for real callers within seconds or waits on the agent's draft. Conversations in progress finish on the version they started on. The name, description, customId, websiteUrl, industry, and capabilities have no draft and are saved at once either way. For an agent you run, saveAsDraft is false, the prompt is kept for reference, and the other settings are refused. Returns the agent as it is live, and in update what this call did.",
+      "Changes one agent in a Roark project: its prompt, greeting, voice, models, turn taking, tools, knowledge bases, other settings, or its name and description. Fields left out stay as they are. Voices, models, tools, and knowledge bases come from list_agent_options. For an agent Roark runs (provider roark), saveAsDraft decides whether the change goes live for real callers within seconds or waits on the agent's draft. Conversations in progress finish on the version they started on. The name, description, customId, websiteUrl, industry, and capabilities have no draft and are saved at once either way. For an agent you run, saveAsDraft is false, the prompt is kept for reference, and the other settings are refused. Returns the agent as it is live, and in update what this call did.",
       objectSchema(
         {
           project: projectProperty,
