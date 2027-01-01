@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.44.18](https://github.com/roarkhq/mcp-roark-analytics/compare/v4.44.17...v4.44.18) (2026-12-29)
+
+
+### Features
+
+* **mcp:** the hosted connector can write an agent's tests and auto-optimize a saved simulation. Both are paid, and start only once the customer has agreed to the cost
+
 ## [4.44.17](https://github.com/roarkhq/mcp-roark-analytics/compare/v4.44.16...v4.44.17) (2026-12-23)
 
 

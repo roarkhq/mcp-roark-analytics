@@ -56,6 +56,7 @@ export const DIRECTORY_SERVER_INSTRUCTIONS =
   'This server reads agents, calls, transcripts, simulation results, and metrics, ' +
   'and it can create agents, phone endpoints, personas, and customer flows, and start simulations, in the signed-in account. ' +
   'Each tool does one of those things. ' +
+  'It also writes the tests for an agent, and auto-optimizes a saved simulation to improve its tests. Both cost money, and so does starting a simulation. ' +
   'Tools that act inside a project take a project id when the connection is not already pinned to one and the credential reaches more than one project; with exactly one, a call that names none acts on it. ' +
   'list_projects returns the projects this credential can use.';
 
@@ -234,9 +235,10 @@ export const toolErrorOf = (error: unknown): ToolErrorBody['error'] => {
 };
 
 // Every tool talks only to the Roark API, so openWorldHint is false, except
-// run_simulation, which places phone calls to the agent under test, and the start,
+// run_simulation, which places phone calls to the agent under test, the start,
 // continue and cap change of a model migration, which send requests to the model
-// providers or let it send more.
+// providers or let it send more, and the starts and answers in simulation-tools.ts,
+// which read a website or place calls to the agent, or let more be placed.
 export const readAnnotations = (title: string) => ({
   title,
   readOnlyHint: true as const,
@@ -1146,7 +1148,8 @@ export function directoryTools(): McpTool[] {
           project: projectProperty,
           jobId: {
             type: 'string',
-            description: 'Simulation run id (simulationRunPlanJobId), returned by run_simulation.',
+            description:
+              'Simulation run id: simulationRunPlanJobId from run_simulation, lastRun.runId from list_simulation_plans, or one of the runIds from get_auto_optimization.',
           },
           compareToJobId: {
             type: 'string',
@@ -1442,7 +1445,7 @@ export function directoryTools(): McpTool[] {
         planId: {
           type: 'string',
           description:
-            'A saved run plan to run again, with its own endpoints, flows, and metrics: the simulationRunPlanId of a run started with saveAsPlan true.',
+            'A saved run plan to run again, with its own endpoints, flows, and metrics: a planId from list_simulation_plans or get_test_generation, or the simulationRunPlanId of a run started with saveAsPlan true.',
         },
         plan: {
           type: 'object',

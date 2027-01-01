@@ -15,30 +15,30 @@ import { Tool } from '@modelcontextprotocol/sdk/types.js';
 type OutputSchema = NonNullable<Tool['outputSchema']>;
 type Field = Record<string, unknown>;
 
-const string = (description: string): Field => ({ type: 'string', description });
-const nullableString = (description: string): Field => ({ type: ['string', 'null'], description });
-const number = (description: string): Field => ({ type: 'number', description });
-const boolean = (description: string): Field => ({ type: 'boolean', description });
-const object = (description: string, properties: Record<string, Field> = {}): Field => ({
+export const string = (description: string): Field => ({ type: 'string', description });
+export const nullableString = (description: string): Field => ({ type: ['string', 'null'], description });
+export const number = (description: string): Field => ({ type: 'number', description });
+export const boolean = (description: string): Field => ({ type: 'boolean', description });
+export const object = (description: string, properties: Record<string, Field> = {}): Field => ({
   type: 'object',
   description,
   properties,
 });
-const nullableObject = (description: string, properties: Record<string, Field> = {}): Field => ({
+export const nullableObject = (description: string, properties: Record<string, Field> = {}): Field => ({
   type: ['object', 'null'],
   description,
   properties,
 });
-const nullableNumber = (description: string): Field => ({ type: ['number', 'null'], description });
+export const nullableNumber = (description: string): Field => ({ type: ['number', 'null'], description });
 const nullableBoolean = (description: string): Field => ({ type: ['boolean', 'null'], description });
-const array = (description: string, items: Field): Field => ({ type: 'array', description, items });
+export const array = (description: string, items: Field): Field => ({ type: 'array', description, items });
 
 const timestamps = {
   createdAt: string('When it was created, ISO 8601.'),
   updatedAt: string('When it last changed, ISO 8601.'),
 };
 
-const paginationWithTotal = object('Paging state for this list.', {
+export const paginationWithTotal = object('Paging state for this list.', {
   hasMore: boolean('Whether more rows follow this page.'),
   nextCursor: nullableString('Pass as after to get the next page. null on the last page.'),
   total: number('Rows matching the request across all pages.'),
@@ -50,13 +50,13 @@ const paginationWithLimit = object('Paging state for this list.', {
   limit: number('The page size used for this response.'),
 });
 
-const single = (item: Field): OutputSchema => ({
+export const single = (item: Field): OutputSchema => ({
   type: 'object',
   properties: { data: item },
   required: ['data'],
 });
 
-const list = (description: string, item: Field, pagination: Field): OutputSchema => ({
+export const list = (description: string, item: Field, pagination: Field): OutputSchema => ({
   type: 'object',
   properties: { data: array(description, item), pagination },
   required: ['data'],
