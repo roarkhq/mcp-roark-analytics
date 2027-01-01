@@ -131,10 +131,10 @@ describe('simulation tools: the list', () => {
     }
   });
 
-  it('says that long calls can pass the cap, and names no call length the price assumes', () => {
+  it('says what the price leaves out and that the total can pass the cap, and names no call length the price assumes', () => {
     const start = simulationTools().find(({ tool }) => tool.name === 'start_auto_optimization');
     expect(start?.tool.description).toContain(
-      'No round starts that is expected to pass the cap, but a started round is finished, so long calls can take the total over it.',
+      'No round starts that is expected to pass the cap, but a started round is finished, so the total can end over it. Chats and provider costs are not in the price but count toward the cap.',
     );
     expect(JSON.stringify(simulationTools().map(({ tool }) => tool))).not.toMatch(
       /minute calls|calls longer than \d|slightly/i,
