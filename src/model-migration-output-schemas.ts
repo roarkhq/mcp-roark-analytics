@@ -118,6 +118,12 @@ const migrationDetail = object('A model migration with its run and its result.',
       catchingUpTo: nullableString(
         'Set after a continue while the run goes back through the stages it had already done, up to the stage it was in when it was continued: the stage named here, which stage reads too. Those stages send again only the calls that had not answered, so the run is catching up on finished work for some minutes, not starting over: tell the customer so. null otherwise.',
       ),
+      lastMovedAt: nullableString(
+        'When the run last moved (ISO 8601): one of its calls ended, its status or stage changed, or a stage saved what it had done. null for a run from before this was kept.',
+      ),
+      waiting: boolean(
+        "True while RUNNING when the run has not moved for 20 minutes or more (see lastMovedAt): it is waiting, on Roark's database or the machine running it, or on a model that is slow to answer. Roark tries the stuck work again by itself, so the run goes on, or fails with a code, with nothing to send. Tell the customer so, with since when it has not moved, and keep asking. False otherwise.",
+      ),
       platformAnswers: nullableObject(
         'What is known about the platform, as the start took it. silenceFallback is not asked and is always NOT_KNOWN: nothing in a run uses it.',
       ),
@@ -360,7 +366,7 @@ export const modelMigrationOutputSchemas = {
     }),
     {
       askTheCustomer: array(
-        'What only the customer can say before a start, one question each. Put each to the customer and send their answers on start_model_migration in simulationAnswers, namedModels and platformAnswers.handoverToSelf, as each question says. Empty: nothing to ask.',
+        'What only the customer can say before a start, one question each. Put each to the customer and send their answers on start_model_migration in simulationAnswers, namedModels, platformAnswers.handoverToSelf and noCallerDetailsConfirmed, as each question says. The last one, every time, asks them to confirm that the recordings hold no caller details.',
         string('One question, with how to send its answer.'),
       ),
       creditNote: nullableString(

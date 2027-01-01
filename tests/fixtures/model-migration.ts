@@ -213,6 +213,8 @@ const calls = (callCount: number, endedCallCount: number, spentUsdMicros: number
 const runningRun = {
   stage: 'CONTROL_AND_SWEEP',
   catchingUpTo: null,
+  lastMovedAt: '2026-12-17T09:20:00.000Z',
+  waiting: false,
   replaySetId: REPLAY_SET_ID,
   candidates: [],
   prompts: [],

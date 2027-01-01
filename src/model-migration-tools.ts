@@ -401,12 +401,16 @@ const recordsOf = (value: unknown): Record<string, unknown>[] =>
 
 const isText = (value: unknown): value is string => typeof value === 'string' && value.length > 0;
 
+// Every start needs it, and start_model_migration refuses one without it.
+const CALLER_DETAILS_QUESTION =
+  'Ask the customer to confirm that the recordings hold no caller details, such as names, phone numbers or account numbers: the requests go to the model providers exactly as uploaded. Send noCallerDetailsConfirmed: true on start_model_migration only once they confirm it. Do not confirm it for them. Without it, the start is refused.';
+
 /**
  * What only the customer can say before a start, one question each, in words an agent can put to
  * them: the guesses a run simulates on only once confirmed, what their platform does when an agent
- * hands over to itself, when the recordings can and the estimate was not sent an answer, and the
+ * hands over to itself, when the recordings can and the estimate was not sent an answer, the
  * recorded names Roark does not know that namedModels does not name yet, with Roark's own guess
- * where it has one.
+ * where it has one, and last, every time, that the recordings hold no caller details.
  */
 export const customerQuestionsOf = (
   estimate: Record<string, unknown>,
@@ -448,6 +452,7 @@ export const customerQuestionsOf = (
         ` Ask the customer which model it is. Send it only once they say, in namedModels as { recordedName: '${name}', model }, on estimate_model_migration again to see the cost and then on start_model_migration.`
       );
     }),
+    CALLER_DETAILS_QUESTION,
   ];
 };
 
@@ -686,7 +691,7 @@ export function modelMigrationTools(): McpTool[] {
       'estimate_model_migration',
       'Estimate model migration',
       'Works out what a model migration would cost with these choices, and what would stop it from starting. Takes the same choices as start_model_migration, minus the name, the confirmation, the cap and simulationAnswers. Calls no model, charges nothing and stores nothing. problems lists what stops a start; empty means it can start. totalHighUsdMicros is the most the run can be charged: use it as spendCapUsdMicros unless the customer wants it to stop sooner. Show the customer the cost before starting, and duration, roughly how long the run takes: a run goes on by itself after each 9-hour stretch, with the same cap.' +
-        ' askTheCustomer lists what only the customer can say before a start: guesses about the recordings that the run simulates on only once confirmed, what their platform does when an agent hands over to itself, and recorded model names Roark does not know. Put each to the customer as it is written and wait for their answer; never answer them yourself. Send the answers on start_model_migration in simulationAnswers, platformAnswers.handoverToSelf and namedModels, and estimate again after changing namedModels. Once platformAnswers.handoverToSelf is sent here, askTheCustomer no longer asks it: send the same answer on start_model_migration, which is where the run takes it.' +
+        ' askTheCustomer lists what only the customer can say before a start: guesses about the recordings that the run simulates on only once confirmed, what their platform does when an agent hands over to itself, recorded model names Roark does not know, and, every time, that the recordings hold no caller details. Put each to the customer as it is written and wait for their answer; never answer them yourself. Send the answers on start_model_migration in simulationAnswers, platformAnswers.handoverToSelf, namedModels and noCallerDetailsConfirmed, and estimate again after changing namedModels. Once platformAnswers.handoverToSelf is sent here, askTheCustomer no longer asks it: send the same answer on start_model_migration, which is where the run takes it.' +
         ' creditNote says in words whether the credit covers the cap, without the balance.' +
         ' Amounts are in millionths of a dollar: 1000000 is $1.' +
         FLAGS_NOTE,
@@ -736,7 +741,7 @@ export function modelMigrationTools(): McpTool[] {
     tool(
       'get_model_migration',
       'Get model migration',
-      'Returns one model migration in a Roark project. While status is PENDING or RUNNING, run says where it is: its stage (after a continue, while it goes back through stages already done without sending again calls that had answered, run.stage and run.catchingUpTo name the stage it was continued in: tell the customer it is catching up on finished work, not starting over), calls started and ended per stage and per model, and what it has spent against spendCapUsdMicros; ask again every minute or so until it ends. Once COMPLETED, result has the verdict, each part of the pipeline with its figures, and the open questions only the customer can answer, with answer_model_migration_question or in the Roark app; decisions has the answers given and the verdict they make, and run.answerRerunAnswers the answers whose re-run a confirmed cost starts now. result.downloads lists the files the result page offers; get_model_migration_download gives a link to one. After a re-run an answer started, the migration is COMPLETED again whether or not its result was kept: a new result.resultVersion means it was; an answer whose rerun.notKeptReason is set means it was not, and the earlier result stands. A run goes on by itself after each 9-hour stretch, with the same cap. A run that stopped at its cap or time limit, was stopped, or failed can be continued when run.canContinue is true, or finished with what it has when run.canFinish is true. For STOPPED_AT_TIME_LIMIT, show the customer run.timeLimitStop.message: it says why the run stopped, what is done, what continuing costs at most and what finishing now gives. An imported result has run null.' +
+      "Returns one model migration in a Roark project. While status is PENDING or RUNNING, run says where it is: its stage (after a continue, while it goes back through stages already done without sending again calls that had answered, run.stage and run.catchingUpTo name the stage it was continued in: tell the customer it is catching up on finished work, not starting over), calls started and ended per stage and per model, and what it has spent against spendCapUsdMicros; ask again every minute or so until it ends. run.lastMovedAt says when the run last moved; while run.waiting is true it has not moved for 20 minutes or more: tell the customer it is waiting, on Roark's database or the machine running it, or on a model that is slow to answer, that Roark tries the stuck work again by itself, and since when it has not moved, and keep asking. Nothing needs to be sent for it. Once COMPLETED, result has the verdict, each part of the pipeline with its figures, and the open questions only the customer can answer, with answer_model_migration_question or in the Roark app; decisions has the answers given and the verdict they make, and run.answerRerunAnswers the answers whose re-run a confirmed cost starts now. result.downloads lists the files the result page offers; get_model_migration_download gives a link to one. After a re-run an answer started, the migration is COMPLETED again whether or not its result was kept: a new result.resultVersion means it was; an answer whose rerun.notKeptReason is set means it was not, and the earlier result stands. A run goes on by itself after each 9-hour stretch, with the same cap. A run that stopped at its cap or time limit, was stopped, or failed can be continued when run.canContinue is true, or finished with what it has when run.canFinish is true. For STOPPED_AT_TIME_LIMIT, show the customer run.timeLimitStop.message: it says why the run stopped, what is done, what continuing costs at most and what finishing now gives. An imported result has run null." +
         FLAGS_NOTE,
       objectSchema({ project: projectProperty, migrationId: migrationIdProperty }, ['migrationId']),
       schemas.migration,
