@@ -309,14 +309,10 @@ export const estimateSummary = (estimate: ApiEstimate): string => {
   const all = plural(estimate.conversationCount, 'conversation');
   const chats = estimate.chatConversationCount;
   if (chats > 0 && chats >= estimate.conversationCount) {
-    return `The first round is ${all}, all by chat. There is no price to give for chats, and a cap does not limit them. Only the number of rounds does.`;
+    return `The first round is ${all}, all by chat. There is no price to give for chats, but what they cost counts toward the cap.`;
   }
-  return (
-    `The first round is ${all}, about ${usd(estimate.firstRoundCostUsdMicros)}. Suggested: at most ${plural(estimate.suggestedMaxRounds, 'round')} and a cap of ${usd(estimate.suggestedSpendCapUsdMicros)}. The price is an estimate: longer calls cost more. No round starts that is expected to pass the cap, but a started round is finished, so long calls can take the total over it.` +
-    (chats > 0 ?
-      ` ${plural(chats, 'of the conversations is', 'of the conversations are')} by chat: not in the price or the cap.`
-    : '')
-  );
+  const unpriced = `${chats > 0 ? `The ${plural(chats, 'chat')} and provider costs` : 'Provider costs'} (phone line, voice, speech to text, language model)`;
+  return `The first round is ${all}, about ${usd(estimate.firstRoundCostUsdMicros)}. Suggested: at most ${plural(estimate.suggestedMaxRounds, 'round')} and a cap of ${usd(estimate.suggestedSpendCapUsdMicros)}. The price is an estimate: longer calls cost more. ${unpriced} are not in the price but count toward the cap. No round starts that is expected to pass the cap, but a started round is finished, so the total can end over it.`;
 };
 
 // ── Saved simulations ───────────────────────────────────────────────────────────────────────────

@@ -192,7 +192,7 @@ export const simulationOutputSchemas = {
       conversationCount: number('Conversations in the first round.'),
       chatConversationCount: number('How many of them are by chat, which the price does not include.'),
       firstRoundCostUsdMicros: nullableNumber(
-        'Price of the first round, in millionths of a dollar: 1000000 is $1. null when there is no price to give.',
+        'Price of the first round, without chats and provider costs, in millionths of a dollar: 1000000 is $1. null when there is no price to give.',
       ),
       suggestedSpendCapUsdMicros: nullableNumber(
         'A cap to propose, in millionths of a dollar. start_auto_optimization takes it as spendCapUsdMicros.',

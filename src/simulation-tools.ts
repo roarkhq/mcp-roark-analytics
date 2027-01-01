@@ -606,7 +606,7 @@ export const simulationTools = (): McpTool[] => [
   tool(
     'estimate_auto_optimization',
     'Estimate auto-optimization',
-    'Shows what auto-optimizing a simulation would cost: the price of the first round, and a cap and number of rounds to suggest. Nothing is run or charged. Show the customer the price, the cap and the number of rounds, and ask them to agree, before start_auto_optimization. The price is an estimate: longer calls cost more. Chats are not in the price, and a cap does not limit them.',
+    'Shows what auto-optimizing a simulation would cost: the price of the first round, and a cap and number of rounds to suggest. Nothing is run or charged. Show the customer the price, the cap and the number of rounds, and ask them to agree, before start_auto_optimization. The price is an estimate: longer calls cost more. Chats and provider costs are not in the price but count toward the cap.',
     objectSchema({ project: projectProperty, planId: planIdProperty }, ['planId']),
     schemas.estimateAutoOptimization,
     readAnnotations('Estimate auto-optimization'),
@@ -637,7 +637,7 @@ export const simulationTools = (): McpTool[] => [
   tool(
     'start_auto_optimization',
     'Start auto-optimization',
-    'Starts a paid auto-optimization of a saved simulation: Roark runs it against the agent, sharpens the tests, and runs again, until nothing new turns up or a limit is reached. It improves the tests, not the agent. It places real conversations with the agent. Before it, call estimate_auto_optimization, show the customer the price, the cap and the number of rounds, and get their yes. No round starts that is expected to pass the cap, but a started round is finished, so long calls can take the total over it. Chats are not counted against it. Follow it with get_auto_optimization.',
+    'Starts a paid auto-optimization of a saved simulation: Roark runs it against the agent, sharpens the tests, and runs again, until nothing new turns up or a limit is reached. It improves the tests, not the agent. It places real conversations with the agent. Before it, call estimate_auto_optimization, show the customer the price, the cap and the number of rounds, and get their yes. No round starts that is expected to pass the cap, but a started round is finished, so the total can end over it. Chats and provider costs are not in the price but count toward the cap. Follow it with get_auto_optimization.',
     objectSchema(
       {
         project: projectProperty,

@@ -183,13 +183,21 @@ describe('pausingAnswerProblem', () => {
 describe('estimateSummary', () => {
   it('gives the price, the cap and what the price leaves out', () => {
     expect(estimateSummary(estimate)).toBe(
-      'The first round is 14 conversations, about $22.44. Suggested: at most 4 rounds and a cap of $50.00. The price is an estimate: longer calls cost more. No round starts that is expected to pass the cap, but a started round is finished, so long calls can take the total over it. 2 of the conversations are by chat: not in the price or the cap.',
+      'The first round is 14 conversations, about $22.44. Suggested: at most 4 rounds and a cap of $50.00. The price is an estimate: longer calls cost more. The 2 chats and provider costs (phone line, voice, speech to text, language model) are not in the price but count toward the cap. No round starts that is expected to pass the cap, but a started round is finished, so the total can end over it.',
+    );
+  });
+
+  it('says that provider costs come on top when there are no chats', () => {
+    expect(estimateSummary({ ...estimate, chatConversationCount: 0 })).toMatch(
+      /longer calls cost more\. Provider costs \(.*\) are not in the price but count toward the cap\./,
     );
   });
 
   it('never shows chats alone as free', () => {
     const chats = { ...estimate, conversationCount: 3, chatConversationCount: 3, firstRoundCostUsdMicros: 0 };
-    expect(estimateSummary(chats)).toMatch(/no price to give/);
+    expect(estimateSummary(chats)).toBe(
+      'The first round is 3 conversations, all by chat. There is no price to give for chats, but what they cost counts toward the cap.',
+    );
     expect(estimateSummary(chats)).not.toMatch(/\$/);
   });
 
