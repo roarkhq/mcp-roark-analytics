@@ -219,7 +219,7 @@ const sendToGeneration = async (
 
 const startNote = (replayed: boolean, started: string, readWith: string): string =>
   replayed ?
-    `This requestKey was used before, so nothing new was started or charged. This is what it started then, as it stood then: ${readWith} shows where it stands now. To start another one on purpose, use a new requestKey.`
+    `This requestKey was used before, so nothing new was started or charged. ${readWith} shows where the first one stands now. To start another, use a new requestKey.`
   : `${started} Read it with ${readWith}.`;
 
 /** The newest auto-optimization of a simulation, looked for in the project's most recent ones. */
@@ -309,13 +309,11 @@ const lookUpAround = async (
     },
     notes: [
       ...(endpoints.failed + agents.failed > 0 ? ['The agent of some simulations could not be read.'] : []),
-      ...(lastRuns.failed > 0 ?
-        ['The last run of some simulations could not be read, so null there does not mean never run.']
-      : []),
+      ...(lastRuns.failed > 0 ? ['The last run of some simulations could not be read.'] : []),
       ...(live === null ? ['Whether a simulation is being auto-optimized now could not be read.'] : []),
       ...(live?.more ?
         [
-          'So many auto-optimizations are under way that not all were looked at: one of these simulations may be in one without it being shown. estimate_auto_optimization says for sure.',
+          'Not every auto-optimization under way was checked, so a simulation here may be in one. estimate_auto_optimization says for sure.',
         ]
       : []),
     ],
@@ -388,7 +386,7 @@ const planIdProperty = {
 const requestKeyProperty = {
   type: 'string' as const,
   description:
-    'A new random UUID for each start the customer agrees to. If a call fails, times out, or you are not sure it went through, send it again with the same key: for 24 hours the same key never starts a second one. After a refusal the same key can be used again. Use a new key when the customer agrees to something different.',
+    'A new random UUID for each start the customer agrees to. If a call fails or times out, send it again with the same key: for 24 hours it never starts a second one.',
 };
 const costConfirmedProperty = (description: string) => ({
   type: 'boolean' as const,
@@ -411,12 +409,12 @@ export const simulationTools = (): McpTool[] => [
   tool(
     'list_simulation_plans',
     'List simulation plans',
-    'Lists the saved simulations of a Roark project, newest first. A simulation is a set of customer flows and checks that can be run against an agent. Returns for each its planId, name, agent, how many flows, checks and different conversations it has, its last run, and whether it can be auto-optimized. Use it to find the planId that run_simulation, estimate_auto_optimization and start_auto_optimization take.',
+    'Lists the saved simulations of a Roark project, newest first, with the agent, the last run, and whether each can be auto-optimized. A simulation is a set of customer flows and checks to run against an agent. Use it to find the planId that run_simulation, estimate_auto_optimization and start_auto_optimization take.',
     objectSchema({
       project: projectProperty,
       searchText: {
         type: 'string',
-        description: 'Text to match against simulation names. When omitted, every simulation is listed.',
+        description: 'Text to match against simulation names.',
       },
       agentId: { type: 'string', description: 'Only simulations of this agent. An id from list_agents.' },
       after: {
@@ -452,20 +450,20 @@ export const simulationTools = (): McpTool[] => [
   tool(
     'generate_agent_tests',
     'Generate agent tests',
-    "Writes the tests for one agent in a Roark project: customer flows, checks, and a simulation that is ready to run. This costs money, and there is no price to show beforehand and no spending cap: Roark charges for the AI work it takes, however much that is. Tell the customer exactly that, and get their yes, before you call it. Look with get_test_generation first: a new agent gets tests by itself, and an agent can have only one generation running at a time. It reads the agent's prompt, website, recent calls and open issues, and any testingInstructions. It does not run the finished simulation and does not change how the agent behaves. It keeps what the agent already has and adds what is missing. It takes a few minutes, or up to about 40 with practiceCalls, which also places paid calls to the agent. Follow it with get_test_generation.",
+    'Writes the tests for one agent in a Roark project: customer flows, checks, and a simulation that is ready to run. This costs money, and there is no price to show beforehand and no spending cap. Tell the customer exactly that, and get their yes, before you call it. Look with get_test_generation first: a new agent gets tests by itself, and an agent can have only one generation running at a time. It keeps the tests the agent already has. It does not run the simulation or change how the agent behaves. It takes a few minutes, longer with practiceCalls. Follow it with get_test_generation.',
     objectSchema(
       {
         project: projectProperty,
         agentId: { type: 'string', description: 'The agent to write tests for. An id from list_agents.' },
         costConfirmed: costConfirmedProperty(
-          'true only once the customer, told that there is no price and no cap, has said yes. The call is refused otherwise.',
+          'true only once the customer has been told there is no price and no cap, and has said yes.',
         ),
         requestKey: requestKeyProperty,
         testingInstructions: {
           type: 'string',
           maxLength: MAX_TESTING_INSTRUCTIONS,
           description:
-            'What the customer wants tested, in their words, up to 50000 characters. Each scenario described becomes a flow of its own. Rows of a spreadsheet of test cases can be pasted here as text; Roark writes a flow from each scenario, which may not match the rows one to one.',
+            'What the customer wants tested, in their words. Test cases from a spreadsheet can be pasted in as text.',
         },
         websiteUrl: {
           type: 'string',
@@ -480,8 +478,7 @@ export const simulationTools = (): McpTool[] => [
         industryDescription: {
           type: 'string',
           maxLength: 120,
-          description:
-            'The industry in a few words, with industry OTHER. Up to 120 characters. Saved on the agent.',
+          description: 'The industry in a few words, when industry is OTHER. Saved on the agent.',
         },
         agentEndpointId: {
           type: 'string',
@@ -491,19 +488,19 @@ export const simulationTools = (): McpTool[] => [
         practiceCalls: {
           type: 'object',
           description:
-            'Lets Roark place paid calls to the agent first, to learn how it behaves. Leave it out unless the customer asks for it and agrees to the extra cost; without it, no call is placed.',
+            'Lets Roark place paid calls to the agent first, to learn how it behaves. Leave it out unless the customer asks for it and agrees to the extra cost.',
           properties: {
             maxCalls: {
               type: 'integer',
               minimum: 1,
               maximum: MAX_PRACTICE_CALLS,
-              description: `The most calls it places, 1 to ${MAX_PRACTICE_CALLS}.`,
+              description: 'The most calls it places.',
             },
             maxMinutesPerCall: {
               type: 'integer',
               minimum: 1,
               maximum: MAX_PRACTICE_CALL_MINUTES,
-              description: `The longest one call may last, 1 to ${MAX_PRACTICE_CALL_MINUTES} minutes.`,
+              description: 'The longest one call may last, in minutes.',
             },
           },
           required: ['maxCalls', 'maxMinutesPerCall'],
@@ -517,7 +514,7 @@ export const simulationTools = (): McpTool[] => [
     {
       needs: 'agent:update, simulation:create and metric:create, and simulation:run for practiceCalls',
       whenUnsure:
-        'It may have started: call it again with the same requestKey, which never starts a second one, or look with get_test_generation.',
+        'It may have started: call it again with the same requestKey, which never starts a second one.',
       notFound:
         'There is no such agent in this project, or the endpoint is not one of its own. list_agents and list_agent_endpoints return the ids.',
     },
@@ -557,7 +554,7 @@ export const simulationTools = (): McpTool[] => [
   tool(
     'get_test_generation',
     'Get test generation',
-    'Reads a test generation: where it stands, what it has made, and any question it is waiting on. Pass generationId, or agentId for the newest one of an agent. When question is set, put it to the customer with its options: after 15 minutes without an answer it goes ahead with its default. When it has COMPLETED, planId is the simulation to pass to estimate_auto_optimization or run_simulation. Check at most once a minute, and offer to look again later rather than waiting.',
+    'Reads a test generation: where it stands, what it has made, and any question it is waiting on. Pass generationId, or agentId for the newest one of an agent. Put a question to the customer with its options: after 15 minutes without an answer it goes ahead with its default. Once it has COMPLETED, pass its planId to estimate_auto_optimization or run_simulation. Check at most once a minute, or offer to look again later.',
     objectSchema({
       project: projectProperty,
       generationId: generationIdProperty,
@@ -587,7 +584,7 @@ export const simulationTools = (): McpTool[] => [
   tool(
     'cancel_test_generation',
     'Cancel test generation',
-    'Stops a test generation that is running. The flows and checks it has already made stay in the project, but no simulation is made from them. What it has used so far is still charged. One that has not started yet cannot be stopped yet and will still start: try again in a moment. One that has already ended cannot be stopped.',
+    'Stops a running test generation. The flows and checks already made are kept, but no simulation is made from them. What it has used so far is still charged.',
     objectSchema({ project: projectProperty, generationId: generationIdProperty }, ['generationId']),
     schemas.cancelTestGeneration,
     writeAnnotations('Cancel test generation'),
@@ -609,7 +606,7 @@ export const simulationTools = (): McpTool[] => [
   tool(
     'estimate_auto_optimization',
     'Estimate auto-optimization',
-    'Says what auto-optimizing a simulation would cost before anything starts: the price of its first round, how many conversations that is, and a cap and number of rounds to suggest. It only reads: nothing is run or charged. Show the customer the price, the cap and the number of rounds, and ask them to agree, before start_auto_optimization. The price assumes 5-minute calls, so longer calls cost more. Chat conversations are not in the price, and a cap does not limit them.',
+    'Shows what auto-optimizing a simulation would cost: the price of the first round, and a cap and number of rounds to suggest. Nothing is run or charged. Show the customer the price, the cap and the number of rounds, and ask them to agree, before start_auto_optimization. The price assumes 5-minute calls; longer calls cost more. Chats are not in the price, and a cap does not limit them.',
     objectSchema({ project: projectProperty, planId: planIdProperty }, ['planId']),
     schemas.estimateAutoOptimization,
     readAnnotations('Estimate auto-optimization'),
@@ -640,7 +637,7 @@ export const simulationTools = (): McpTool[] => [
   tool(
     'start_auto_optimization',
     'Start auto-optimization',
-    'Starts a paid auto-optimization of a saved simulation: Roark runs it against the agent, looks at what the agent got wrong, sharpens the tests, and runs again, until nothing new turns up or a limit is reached. It improves the tests, not the agent: the agent is not changed. It places real conversations with the agent. Before it: call estimate_auto_optimization, show the customer the price, the cap and the number of rounds, and set costConfirmed true only after they agree. No round starts that would pass the cap at its estimated price; calls that run longer than 5 minutes can take the total slightly over. Chat conversations are not counted against the cap. It may add up to five checks of its own to the tests. With mayRewriteChecks it may also change existing checks, everywhere they are used, including on live calls. Amounts are in millionths of a dollar: 1000000 is $1, 20000000 is $20. Follow it with get_auto_optimization.',
+    'Starts a paid auto-optimization of a saved simulation: Roark runs it against the agent, sharpens the tests, and runs again, until nothing new turns up or a limit is reached. It improves the tests, not the agent. It places real conversations with the agent. Before it, call estimate_auto_optimization, show the customer the price, the cap and the number of rounds, and get their yes. Calls longer than 5 minutes can take the total slightly over the cap, and chats are not counted against it. Follow it with get_auto_optimization.',
     objectSchema(
       {
         project: projectProperty,
@@ -649,23 +646,23 @@ export const simulationTools = (): McpTool[] => [
           type: 'integer',
           minimum: 1,
           maximum: MAX_ROUNDS,
-          description: `The most rounds it runs, the first included: 1 to ${MAX_ROUNDS}. The estimate suggests a number.`,
+          description: 'The most rounds it runs, the first included. The estimate suggests a number.',
         },
         spendCapUsdMicros: {
           type: 'integer',
           minimum: MIN_SPEND_CAP_USD_MICROS,
           maximum: MAX_SPEND_CAP_USD_MICROS,
           description:
-            'The spending cap the customer agreed to, in millionths of a dollar: 20000000 is $20. From 10000 ($0.01) to 2000000000 ($2,000). Refused when the first round alone costs more.',
+            'The spending cap the customer agreed to, in millionths of a dollar: 20000000 is $20. It has to cover the first round.',
         },
         costConfirmed: costConfirmedProperty(
-          'true only once the customer has seen the price, the cap and the number of rounds, and has said yes. The call is refused otherwise.',
+          'true only once the customer has seen the price, the cap and the number of rounds, and has said yes.',
         ),
         requestKey: requestKeyProperty,
         mayRewriteChecks: {
           type: 'boolean',
           description:
-            'Whether it may reword existing checks. A reworded check changes everywhere it is used, including how live calls are scored, and is not changed back afterwards. When omitted, false. Set it to true only when the customer asks for it.',
+            'Whether it may reword existing checks. They change everywhere they are used, including on live calls, and are not changed back. When omitted, false. Set it to true only when the customer asks for it.',
         },
       },
       ['planId', 'maxRounds', 'spendCapUsdMicros', 'costConfirmed', 'requestKey'],
@@ -676,7 +673,7 @@ export const simulationTools = (): McpTool[] => [
     {
       needs: 'simulation:run and metric:create, and metric:update for mayRewriteChecks',
       whenUnsure:
-        'It may have started: call it again with the same requestKey, which never starts a second one, or look with get_auto_optimization.',
+        'It may have started: call it again with the same requestKey, which never starts a second one.',
       notFound: PLAN_NOT_FOUND,
     },
     async (reqContext, args) => {
@@ -713,14 +710,13 @@ export const simulationTools = (): McpTool[] => [
   tool(
     'get_auto_optimization',
     'Get auto-optimization',
-    "Reads an auto-optimization: where it stands, its rounds with how many conversations passed, the questions it has asked, and, once it has ended, why. Pass autoOptimizationId, or planId for the newest one of a simulation. Show the customer any openQuestions with their options. One with holdsItUp true pauses everything until answerBy, a few minutes at most, and says how many seconds are left; the others do not hold it up. Read a round's conversations by passing each of its runIds to get_simulation_results as jobId. Check at most once a minute, and offer to look again later rather than waiting: a round can take many minutes.",
+    "Reads an auto-optimization: where it stands, how each round went, its questions, and why it ended. Pass autoOptimizationId, or planId for the newest one of a simulation. Put any openQuestions to the customer with their options: one with holdsItUp true pauses everything and waits only a few minutes. To read a round's conversations, pass each of its runIds to get_simulation_results as jobId. A round can take many minutes: check at most once a minute, or offer to look again later.",
     objectSchema({
       project: projectProperty,
       autoOptimizationId: autoOptimizationIdProperty,
       planId: {
         type: 'string',
-        description:
-          "A simulation id from list_simulation_plans, to read its newest auto-optimization among the project's last 100.",
+        description: 'A simulation id from list_simulation_plans, to read its newest auto-optimization.',
       },
     }),
     schemas.getAutoOptimization,
@@ -740,7 +736,7 @@ export const simulationTools = (): McpTool[] => [
   tool(
     'cancel_auto_optimization',
     'Cancel auto-optimization',
-    'Stops an auto-optimization, and the round it is running. No further round is started. Conversations already placed are still charged. One that has already ended is returned as it ended.',
+    'Stops an auto-optimization and the round it is running. Conversations already placed are still charged.',
     objectSchema({ project: projectProperty, autoOptimizationId: autoOptimizationIdProperty }, [
       'autoOptimizationId',
     ]),
@@ -749,8 +745,7 @@ export const simulationTools = (): McpTool[] => [
     meta('write', 'post', `${AUTO_OPTIMIZATIONS}/{autoOptimizationId}/cancel`),
     {
       needs: 'simulation:run',
-      whenUnsure:
-        'It may have been stopped: check with get_auto_optimization, or call this again, which is safe.',
+      whenUnsure: 'It may have been stopped: check with get_auto_optimization.',
       notFound: AUTO_OPTIMIZATION_NOT_FOUND,
     },
     async (reqContext, args) => {
@@ -766,7 +761,7 @@ export const simulationTools = (): McpTool[] => [
   tool(
     'answer_test_question',
     'Answer test question',
-    "Answers a question that a test generation or an auto-optimization has asked. Ask the customer, and pass on only what they say: never answer for them. A question with holdsItUp true takes only one of its options, word for word: 'Stop here' ends the auto-optimization, and the other one carries on, which places more paid conversations within its cap.",
+    "Answers a question that a test generation or an auto-optimization has asked. Ask the customer, and pass on only what they say: never answer for them. A question with holdsItUp true takes only one of its options, word for word: 'Stop here' ends the auto-optimization, and the other one carries on with more paid conversations.",
     objectSchema(
       {
         project: projectProperty,
@@ -776,18 +771,18 @@ export const simulationTools = (): McpTool[] => [
         },
         autoOptimizationId: {
           type: 'string',
-          description: 'The auto-optimization that asked. Pass this or generationId, not both.',
+          description: 'The auto-optimization that asked.',
         },
         questionId: {
           type: 'string',
           description:
-            "For an auto-optimization, and required there: the question's questionId in openQuestions of get_auto_optimization. Leave it out for a test generation, which asks one question at a time.",
+            'Required for an auto-optimization: the questionId in openQuestions of get_auto_optimization. Leave it out for a test generation.',
         },
         answer: {
           type: 'string',
           maxLength: MAX_ANSWER,
           description:
-            "The customer's answer: one of the question's options, word for word, or what they say instead.",
+            "The customer's answer: one of the question's options, word for word, or their own words unless holdsItUp is true.",
         },
       },
       ['answer'],
@@ -809,9 +804,7 @@ export const simulationTools = (): McpTool[] => [
       const client = scopedClient(reqContext, args);
       if (key === 'generationId') {
         if (args['questionId'] !== undefined) {
-          throw new ToolInputError(
-            'Leave questionId out for a test generation: it asks one question at a time.',
-          );
+          throw new ToolInputError('Leave questionId out for a test generation.');
         }
         const generation = await sendToGeneration(client, id, 'answer', () =>
           client.post<ApiBody<ApiGeneration>>(`${GENERATIONS}/${id}/answer`, { body: { text } }),

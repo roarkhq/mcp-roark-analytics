@@ -65,7 +65,7 @@ const generationSummary = (generation: ApiGeneration): string => {
   const said = [...(generation.activity ?? [])].reverse().find((entry) => entry.kind === 'STATUS')?.text;
   switch (generation.status) {
     case 'PENDING':
-      return 'Accepted, and about to start.';
+      return 'About to start.';
     case 'RUNNING':
       return 'Writing the tests.';
     case 'NEEDS_INPUT':
@@ -73,9 +73,9 @@ const generationSummary = (generation: ApiGeneration): string => {
     case 'COMPLETED':
       return said ?? 'The tests are ready.';
     case 'CANCELLED':
-      return 'Stopped on request. The flows and checks it had already made are kept; no simulation was made from them.';
+      return 'Stopped on request. The flows and checks already made are kept; no simulation was made.';
     case 'FAILED':
-      return `It failed${generation.errorMessage ? `: ${generation.errorMessage}` : '.'} The flows and checks it had already made are kept.`;
+      return `It failed${generation.errorMessage ? `: ${generation.errorMessage}` : '.'} The flows and checks already made are kept.`;
     default:
       return said ?? generation.status;
   }
@@ -132,14 +132,14 @@ export const stoppingGenerationView = (generation: ApiGeneration, now: Date) => 
     ...view,
     question: null,
     summary:
-      'It is stopping, which can take a moment: get_test_generation shows CANCELLED once it has. The flows and checks it had already made are kept; no simulation is made from them.',
+      'It is stopping, which can take a moment. The flows and checks already made are kept; no simulation is made.',
   };
 };
 
 /** Where a generation stands once an answer was sent. The API answers before it has been read. */
 export const answeredGenerationSummary = (generation: ApiGeneration): string =>
   generation.status === 'NEEDS_INPUT' ?
-    'The answer was sent, and it goes on once it has read it. Do not send it again: get_test_generation shows where it stands.'
+    'The answer was sent. Do not send it again: get_test_generation shows where it stands.'
   : generationSummary(generation);
 
 /**
@@ -158,17 +158,17 @@ export const generationNotRunningText = (
   if (generation.status === 'PENDING') {
     return action === 'stop' ?
         'It has not started yet, so it cannot be stopped yet. It will still start. Try again in a moment.'
-      : 'It has not started yet, so it has no question to answer yet. It will still start. get_test_generation shows a question once it asks one.';
+      : 'It has not started yet, so it has no question to answer. get_test_generation shows a question once it asks one.';
   }
   if (GENERATION_LIVE.includes(generation.status)) {
-    return `Nothing was changed: it had not started yet, and has started since. ${action === 'stop' ? 'Try again now to stop it.' : 'get_test_generation shows whether it has a question.'}`;
+    return `Nothing was changed: it has only just started. ${action === 'stop' ? 'Try again now to stop it.' : 'get_test_generation shows whether it has a question.'}`;
   }
   return `It has already ended, ${ended}. ${generationSummary(generation)}`;
 };
 
 // ── Auto-optimization ───────────────────────────────────────────────────────────────────────────
 
-const NOTHING_FURTHER = 'No further rounds are started or charged.';
+const NOTHING_FURTHER = 'No further rounds are charged.';
 
 /** The question it stood still for, if it ever did: only one kind has a time it waits until. */
 const pausingQuestionOf = (questions: ApiAutoOptimizationQuestion[]) =>
@@ -180,14 +180,14 @@ const endedText = (run: ApiAutoOptimization): string => {
   const paused = pausingQuestionOf(run.questions ?? []);
   switch (run.endReason) {
     case 'RESULTS_HELD':
-      return `Finished: round ${rounds} found nothing new, so it had no reason to run another.`;
+      return `Finished: round ${rounds} found nothing new.`;
     case 'ROUND_LIMIT':
-      return `Finished: it ran all ${plural(run.maxRounds, 'round')} it was given.`;
+      return `Finished: it ran all ${plural(run.maxRounds, 'round')}.`;
     case 'SPEND_LIMIT':
       return `Finished: another round would have passed the spending cap of ${usd(run.spendCapUsdMicros)}.`;
     case 'BLOCKED':
       if (paused && paused.wasDefault === true) {
-        return `Nobody answered "${paused.text}" within ${PAUSE_ANSWER_MINUTES} minutes, so it stopped. Its conversations were not reaching the agent. Nothing failed in the auto-optimization itself. ${NOTHING_FURTHER} Once the agent can be reached, it can be started again.`;
+        return `Nobody answered "${paused.text}" within ${PAUSE_ANSWER_MINUTES} minutes, so it stopped. Nothing failed. ${NOTHING_FURTHER} Once the agent can be reached, it can be started again.`;
       }
       return `${run.statusLine ?? 'Stopped: it could not go on'}. ${NOTHING_FURTHER}`;
     default:
@@ -248,7 +248,7 @@ const openQuestionView = (question: ApiAutoOptimizationQuestion, now: Date) => {
     secondsLeft,
     ifNobodyAnswers:
       secondsLeft === null ?
-        `It carries on meanwhile, and uses "${question.defaultOption}" when it next decides what to run, or when it ends.`
+        `It carries on meanwhile, and uses "${question.defaultOption}" if nobody answers.`
       : `In ${durationText(secondsLeft)} it takes "${question.defaultOption}".`,
   };
 };
@@ -309,11 +309,11 @@ export const estimateSummary = (estimate: ApiEstimate): string => {
   const all = plural(estimate.conversationCount, 'conversation');
   const chats = estimate.chatConversationCount;
   if (chats > 0 && chats >= estimate.conversationCount) {
-    return `The first round is ${all}, all by chat. Chat conversations are not priced here, so there is no price to give, and a cap does not limit how many run. Only the number of rounds does.`;
+    return `The first round is ${all}, all by chat. There is no price to give for chats, and a cap does not limit them. Only the number of rounds does.`;
   }
   return (
     `The first round is ${all}, about ${usd(estimate.firstRoundCostUsdMicros)}. Suggested: at most ${plural(estimate.suggestedMaxRounds, 'round')} and a cap of ${usd(estimate.suggestedSpendCapUsdMicros)}. The price assumes 5-minute calls; longer calls cost more.` +
-    (chats > 0 ? ` ${plural(chats, 'of them is', 'of them are')} by chat and not in the price.` : '')
+    (chats > 0 ? ` ${plural(chats, 'of them is', 'of them are')} by chat: not in the price or the cap.` : '')
   );
 };
 
@@ -333,7 +333,7 @@ export const planView = (plan: ApiPlan, found: PlanLookups) => {
   const flowSequenceCount = (plan.flowSequences ?? []).length;
   const live = found.liveAutoOptimizations?.get(plan.id) ?? null;
   const reason =
-    flowCount + flowSequenceCount === 0 ? 'It has no customer flows, and auto-optimizing runs those.'
+    flowCount + flowSequenceCount === 0 ? 'It has no customer flows.'
     : live !== null ? 'It is being auto-optimized now. Follow it with get_auto_optimization.'
     : null;
   const lastRun = found.lastRuns.get(plan.id);
@@ -372,16 +372,16 @@ const detailOf = (details: Record<string, unknown> | undefined, key: string): un
 const knownRefusal = (code: string, details: Record<string, unknown> | undefined): string | undefined => {
   switch (code) {
     case 'simulation_resource_generation_in_progress':
-      return 'Nothing was started: this agent already has a test generation running, and it can have only one at a time. A new agent gets one by itself. Follow it with get_test_generation and the agentId.';
+      return 'Nothing was started: this agent already has a test generation running. Follow it with get_test_generation and the agentId.';
     case 'simulation_resource_generation_not_waiting':
-      return 'The answer was not used: it is not waiting for one. Either somebody has answered, or it went ahead with its default. get_test_generation shows where it stands.';
+      return 'The answer was not used: it is not waiting for one. get_test_generation shows where it stands.';
     case 'simulation_auto_optimization_in_progress': {
       const id = detailOf(details, 'simulationAutoOptimizationId');
       return `Nothing was started: this simulation is already being auto-optimized${typeof id === 'string' ? ` (autoOptimizationId ${id})` : ''}. Follow that one with get_auto_optimization, or stop it with cancel_auto_optimization.`;
     }
     case 'simulation_auto_optimization_needs_values': {
       const names = detailOf(details, 'variableNames');
-      return `Nothing was started: this simulation asks for values each time it is run${Array.isArray(names) && names.length > 0 ? ` (${names.join(', ')})` : ''}, and an auto-optimization runs with nobody there to give them. The customer sets them on the simulation in the Roark app, then it can be started.`;
+      return `Nothing was started: this simulation asks for values each time it is run${Array.isArray(names) && names.length > 0 ? ` (${names.join(', ')})` : ''}. The customer has to set them on the simulation in the Roark app first.`;
     }
     case 'simulation_auto_optimization_spend_cap_too_low': {
       const cost = detailOf(details, 'roundCostUsdMicros');
@@ -390,9 +390,9 @@ const knownRefusal = (code: string, details: Record<string, unknown> | undefined
     case 'simulation_auto_optimization_not_running':
       return 'Nothing was changed: this auto-optimization has already ended. get_auto_optimization says why.';
     case 'simulation_auto_optimization_question_answered':
-      return 'The answer was not used: this question already has one, from somebody else or from its own default. get_auto_optimization shows it.';
+      return 'The answer was not used: this question already has one. get_auto_optimization shows it.';
     case 'resource_in_use':
-      return 'The first call with this requestKey is still being handled, and nothing was started twice. Wait a few seconds, then call it again with the same requestKey.';
+      return 'The first call with this requestKey is still being handled. Wait a few seconds, then call it again with the same requestKey.';
     default:
       return undefined;
   }
@@ -413,7 +413,7 @@ export const refusalText = (
   const known = knownRefusal(code, details);
   if (known !== undefined) return known;
   if (code === 'insufficient_permissions' || code === 'permission_denied') {
-    return `This connection may not do this. It needs ${words.needs}. A project admin signs the connector in again and grants it on the consent page. Roark said: ${message}`;
+    return `This connection may not do this. It needs ${words.needs}. A project admin has to sign the connector in again and grant it. Roark said: ${message}`;
   }
   // By its code: a 404 without one is a route the API does not have, not a wrong id.
   if (code === 'resource_not_found') return words.notFound;
@@ -421,7 +421,7 @@ export const refusalText = (
     return `Roark could not be reached, or did not answer in time. ${words.whenUnsure}`;
   }
   if (operation === 'write' && status !== null && status >= 500) {
-    return `Roark answered with an error (status ${status}), so it is not known whether this was done. ${words.whenUnsure}`;
+    return `Roark answered with an error (status ${status}). ${words.whenUnsure}`;
   }
   return null;
 };

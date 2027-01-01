@@ -56,7 +56,7 @@ export const DIRECTORY_SERVER_INSTRUCTIONS =
   'This server reads agents, calls, transcripts, simulation results, and metrics, ' +
   'and it can create agents, phone endpoints, personas, and customer flows, and start simulations, in the signed-in account. ' +
   'Each tool does one of those things. ' +
-  'It also writes the tests for an agent, and auto-optimizes a saved simulation: runs it in rounds, under a spending cap, to improve its tests. Both cost money, and so does starting a simulation. ' +
+  'It also writes the tests for an agent, and auto-optimizes a saved simulation to improve its tests. Both cost money, and so does starting a simulation. ' +
   'Tools that act inside a project take a project id when the connection is not already pinned to one and the credential reaches more than one project; with exactly one, a call that names none acts on it. ' +
   'list_projects returns the projects this credential can use.';
 
@@ -1149,7 +1149,7 @@ export function directoryTools(): McpTool[] {
           jobId: {
             type: 'string',
             description:
-              'Simulation run id: the simulationRunPlanJobId from run_simulation, the runId of a lastRun in list_simulation_plans, or one of the runIds of a round in get_auto_optimization.',
+              'Simulation run id: simulationRunPlanJobId from run_simulation, lastRun.runId from list_simulation_plans, or one of the runIds from get_auto_optimization.',
           },
           compareToJobId: {
             type: 'string',
