@@ -183,7 +183,7 @@ describe('pausingAnswerProblem', () => {
 describe('estimateSummary', () => {
   it('gives the price, the cap and what the price leaves out', () => {
     expect(estimateSummary(estimate)).toBe(
-      'The first round is 14 conversations, about $22.44. Suggested: at most 4 rounds and a cap of $50.00. The price assumes 5-minute calls; longer calls cost more. 2 of them are by chat: not in the price or the cap.',
+      'The first round is 14 conversations, about $22.44. Suggested: at most 4 rounds and a cap of $50.00. The price is an estimate: longer calls cost more. No round starts that is expected to pass the cap, but a started round is finished, so long calls can take the total over it. 2 of the conversations are by chat: not in the price or the cap.',
     );
   });
 

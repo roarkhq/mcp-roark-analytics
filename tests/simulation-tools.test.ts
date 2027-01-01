@@ -131,6 +131,16 @@ describe('simulation tools: the list', () => {
     }
   });
 
+  it('says that long calls can pass the cap, and names no call length the price assumes', () => {
+    const start = simulationTools().find(({ tool }) => tool.name === 'start_auto_optimization');
+    expect(start?.tool.description).toContain(
+      'No round starts that is expected to pass the cap, but a started round is finished, so long calls can take the total over it.',
+    );
+    expect(JSON.stringify(simulationTools().map(({ tool }) => tool))).not.toMatch(
+      /minute calls|calls longer than \d|slightly/i,
+    );
+  });
+
   it('tells the customer before a generation that it has no price and no cap', () => {
     expect(toolByName('generate_agent_tests').tool.description).toMatch(
       /costs money, and there is no price to show beforehand and no spending cap/,
