@@ -114,8 +114,9 @@ describe('autoOptimizationView', () => {
 
   it('says plainly that it stopped because nobody answered', () => {
     const view = autoOptimizationView(unansweredAutoOptimization, NOW);
-    expect(view.summary).toMatch(/^Nobody answered "Is the agent up\?" within 5 minutes, so it stopped\./);
-    expect(view.summary).toMatch(/Nothing failed\. No further rounds are charged\./);
+    expect(view.summary).toBe(
+      'None of the last round\'s conversations with the agent worked, and nobody answered "Is the agent up?" within 5 minutes, so it stopped. No further rounds are charged. Check that the agent can be reached before starting again.',
+    );
     expect(view.openQuestions).toEqual([]);
     expect(view.answeredQuestions).toEqual([
       { text: 'Is the agent up?', answer: 'Stop here', nobodyAnswered: true },
