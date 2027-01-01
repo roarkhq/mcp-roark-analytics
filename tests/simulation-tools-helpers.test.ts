@@ -115,7 +115,7 @@ describe('autoOptimizationView', () => {
   it('says plainly that it stopped because nobody answered', () => {
     const view = autoOptimizationView(unansweredAutoOptimization, NOW);
     expect(view.summary).toMatch(/^Nobody answered "Is the agent up\?" within 5 minutes, so it stopped\./);
-    expect(view.summary).toMatch(/Nothing failed .* No further rounds are started or charged\./);
+    expect(view.summary).toMatch(/Nothing failed\. No further rounds are charged\./);
     expect(view.openQuestions).toEqual([]);
     expect(view.answeredQuestions).toEqual([
       { text: 'Is the agent up?', answer: 'Stop here', nobodyAnswered: true },
@@ -128,7 +128,7 @@ describe('autoOptimizationView', () => {
       endReason: 'BLOCKED',
       statusLine: 'Stopped: a round did not finish in time',
     };
-    const expected = 'Stopped: a round did not finish in time. No further rounds are started or charged.';
+    const expected = 'Stopped: a round did not finish in time. No further rounds are charged.';
     expect(summaryOf(over)).toBe(expected);
     const carriedOn = answered({ answer: 'It is back up, carry on', wasDefault: false });
     expect(summaryOf({ ...over, questions: [carriedOn] })).toBe(expected);
@@ -182,7 +182,7 @@ describe('pausingAnswerProblem', () => {
 describe('estimateSummary', () => {
   it('gives the price, the cap and what the price leaves out', () => {
     expect(estimateSummary(estimate)).toBe(
-      'The first round is 14 conversations, about $22.44. Suggested: at most 4 rounds and a cap of $50.00. The price assumes 5-minute calls; longer calls cost more. 2 of them are by chat and not in the price.',
+      'The first round is 14 conversations, about $22.44. Suggested: at most 4 rounds and a cap of $50.00. The price assumes 5-minute calls; longer calls cost more. 2 of them are by chat: not in the price or the cap.',
     );
   });
 

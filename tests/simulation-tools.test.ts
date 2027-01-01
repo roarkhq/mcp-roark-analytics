@@ -459,7 +459,11 @@ describe('a test generation that is not running', () => {
     ['COMPLETED', at('COMPLETED'), /^It has already ended, so there was nothing to stop\./],
     ['CANCELLED', at('CANCELLED'), /^It has already ended, .* Stopped on request/],
     ['FAILED', at('FAILED'), /^It has already ended, .* It failed/],
-    ['started since', at('RUNNING'), /has started since\. Try again now to stop it/],
+    [
+      'started since',
+      at('RUNNING'),
+      /^Nothing was changed: it has only just started\. Try again now to stop it/,
+    ],
     ['unreadable', { status: 500, body: { message: 'x' } }, /either not started yet or already ended/],
   ])('cancel_test_generation when it is %s', async (_status, reply, words) => {
     const { result, seen } = await run('cancel_test_generation', undefined, refusedWith('cancel', reply));
@@ -475,13 +479,13 @@ describe('a test generation that is not running', () => {
     [
       'PENDING',
       at('PENDING'),
-      /^It has not started yet, so it has no question to answer yet\. It will still start\./,
+      /^It has not started yet, so it has no question to answer\. get_test_generation shows a question once it asks one\./,
     ],
     ['COMPLETED', at('COMPLETED'), /^It has already ended, so the answer was not used\./],
     [
       'started since',
       at('RUNNING'),
-      /has started since\. get_test_generation shows whether it has a question/,
+      /^Nothing was changed: it has only just started\. get_test_generation shows whether it has a question/,
     ],
   ])('answer_test_question when it is %s', async (_status, reply, words) => {
     const { result } = await run('answer_test_question', answer, refusedWith('answer', reply));
@@ -705,7 +709,7 @@ describe('list_simulation_plans', () => {
     );
     expect(result.structuredContent).toMatchObject({
       data: [{ canAutoOptimize: false, runningAutoOptimizationId: AUTO_OPTIMIZATION_ID }],
-      notes: [expect.stringMatching(/not all were looked at/)],
+      notes: [expect.stringMatching(/^Not every auto-optimization under way was checked/)],
     });
   });
 

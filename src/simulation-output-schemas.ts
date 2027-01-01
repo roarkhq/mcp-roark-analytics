@@ -27,9 +27,7 @@ const why = string('Why it was made.');
 const generationFields = {
   generationId: string('Test generation id. get_test_generation takes it as generationId.'),
   agentId: nullableString('The agent the tests are for.'),
-  status: string(
-    'PENDING or RUNNING: under way. NEEDS_INPUT: it asked a question, see question. COMPLETED: the tests are ready. FAILED or CANCELLED: it ended without a simulation.',
-  ),
+  status: string('PENDING, RUNNING, NEEDS_INPUT (see question), COMPLETED, FAILED or CANCELLED.'),
   summary: string('Where it stands, in words to pass on.'),
   question: nullableObject('The question it is waiting on. null when there is none.', {
     text: string('The question. Put it to the customer.'),
@@ -40,10 +38,10 @@ const generationFields = {
     ifNobodyAnswers: string('What happens without an answer, and when.'),
   }),
   planId: nullableString(
-    'The finished simulation: pass it to estimate_auto_optimization or run_simulation as planId. null until it has COMPLETED, and when no simulation could be made, such as for an agent with no endpoint.',
+    'The finished simulation: pass it to estimate_auto_optimization or run_simulation as planId. null until it has COMPLETED, or when none could be made.',
   ),
   quickTestPlanId: nullableString(
-    'With practice calls: a smaller simulation that can be run while the rest is still being written. null when there is none.',
+    'A smaller simulation that can be run while the rest is being written. null when there is none.',
   ),
   flowCount: number('Customer flows it made or added to.'),
   checkCount: number('Pass or fail checks it made.'),
@@ -67,12 +65,10 @@ const generationFields = {
 
 const autoOptimizationFields = {
   autoOptimizationId: string('Auto-optimization id. get_auto_optimization takes it.'),
-  planId: nullableString('The simulation it was started on. It is left as it is: the rounds run on a copy.'),
-  status: string(
-    'RUNNING: under way. NEEDS_INPUT: paused on a question, see openQuestions. COMPLETED, CANCELLED or FAILED: ended, and summary says why.',
-  ),
+  planId: nullableString('The simulation it was started on.'),
+  status: string('RUNNING, NEEDS_INPUT (paused, see openQuestions), COMPLETED, CANCELLED or FAILED.'),
   endReason: nullableString(
-    'RESULTS_HELD: nothing new turned up. ROUND_LIMIT, SPEND_LIMIT: it reached a limit. BLOCKED: it could not go on. null unless COMPLETED.',
+    'RESULTS_HELD (nothing new turned up), ROUND_LIMIT, SPEND_LIMIT or BLOCKED (it could not go on). null unless COMPLETED.',
   ),
   summary: string('Where it stands, or why it ended, in words to pass on.'),
   openQuestions: array(
@@ -100,9 +96,7 @@ const autoOptimizationFields = {
     'Its rounds, in order.',
     object('A round.', {
       number: number('1 for the first round.'),
-      status: string(
-        'PLANNED, RUNNING, COMPLETED, FAILED, or STOPPED when it was cancelled during the round.',
-      ),
+      status: string('PLANNED, RUNNING, COMPLETED, FAILED or STOPPED.'),
       aim: string('What the round is for.'),
       summary: nullableString('What the round showed. null until it has ended.'),
       conversationCount: nullableNumber('Conversations it placed.'),
@@ -145,7 +139,7 @@ const plansPage = list(
     direction: string('INBOUND: the simulated customer calls the agent. OUTBOUND: the agent calls them.'),
     flowCount: number('Customer flows in it.'),
     flowSequenceCount: number('Sequences of flows in it, each run in order for one customer.'),
-    metricCount: number('Metrics and checks set on it. Its flows can bring more of their own.'),
+    metricCount: number('Metrics and checks set on it.'),
     testCaseCount: number('Different conversations it is made of.'),
     lastRun: nullableObject('Its newest run. null when it has never run, or that could not be read.', {
       runId: string('get_simulation_results takes it as jobId.'),
@@ -154,7 +148,7 @@ const plansPage = list(
       endedAt: nullableString('When it ended, ISO 8601. null while it has not.'),
     }),
     canAutoOptimize: boolean(
-      'false when it is already known that it cannot be. true otherwise: estimate_auto_optimization makes the full check.',
+      'Whether it can be auto-optimized. estimate_auto_optimization makes the full check.',
     ),
     cannotAutoOptimizeReason: nullableString('Why not. null when it can.'),
     runningAutoOptimizationId: nullableString(
@@ -220,9 +214,7 @@ export const simulationOutputSchemas = {
     object('What the answer did.', {
       generationId: nullableString('The test generation answered. null for an auto-optimization.'),
       autoOptimizationId: nullableString('The auto-optimization answered. null for a test generation.'),
-      status: string(
-        'Its status as of this response. A test generation can take a moment to read the answer.',
-      ),
+      status: string('Its status as of this response.'),
       summary: string('Where it stands now, in words to pass on.'),
     }),
   ),
