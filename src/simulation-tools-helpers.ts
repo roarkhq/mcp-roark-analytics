@@ -312,8 +312,10 @@ export const estimateSummary = (estimate: ApiEstimate): string => {
     return `The first round is ${all}, all by chat. There is no price to give for chats, and a cap does not limit them. Only the number of rounds does.`;
   }
   return (
-    `The first round is ${all}, about ${usd(estimate.firstRoundCostUsdMicros)}. Suggested: at most ${plural(estimate.suggestedMaxRounds, 'round')} and a cap of ${usd(estimate.suggestedSpendCapUsdMicros)}. The price assumes 5-minute calls; longer calls cost more.` +
-    (chats > 0 ? ` ${plural(chats, 'of them is', 'of them are')} by chat: not in the price or the cap.` : '')
+    `The first round is ${all}, about ${usd(estimate.firstRoundCostUsdMicros)}. Suggested: at most ${plural(estimate.suggestedMaxRounds, 'round')} and a cap of ${usd(estimate.suggestedSpendCapUsdMicros)}. The price is an estimate: longer calls cost more. No round starts that is expected to pass the cap, but a started round is finished, so long calls can take the total over it.` +
+    (chats > 0 ?
+      ` ${plural(chats, 'of the conversations is', 'of the conversations are')} by chat: not in the price or the cap.`
+    : '')
   );
 };
 
