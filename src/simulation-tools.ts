@@ -386,7 +386,7 @@ const planIdProperty = {
 const requestKeyProperty = {
   type: 'string' as const,
   description:
-    'A new random UUID for each start the customer agrees to. If a call fails or times out, send it again with the same key: for 24 hours it never starts a second one.',
+    'A new random UUID for each start the customer agrees to. If a call fails or times out, send it again with the same key: for 24 hours it never starts a second one. Use a new key when the customer agrees to something different.',
 };
 const costConfirmedProperty = (description: string) => ({
   type: 'boolean' as const,
