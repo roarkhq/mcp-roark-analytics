@@ -366,34 +366,36 @@ export const directoryOutputSchemas = {
     type: 'object',
     properties: {
       data: array(
-        'Rows on this page. Which fields a row has depends on the kind.',
-        object('One voice, model, transcriber, tool, or knowledge base.', {
+        'Rows on this page.',
+        object('One option.', {
           id: string('Its id.'),
           name: string('Its name.'),
           value: {
             type: ['object', 'string'],
-            description: 'What create_agent and update_agent take, as it is.',
+            description: 'Pass this unchanged to create_agent or update_agent.',
           },
-          provider: string('Voices, models, and transcribers: who provides it.'),
+          provider: string('Voices, models, and transcribers: the provider.'),
           languages: array(
-            'Voices: the languages it speaks, as ISO 639-1. Empty when the provider names none.',
+            'Voices: the languages it speaks, as ISO 639-1. Empty when not known.',
             string('A language.'),
           ),
-          gender: nullableString('Voices: female or male. null when it is not known.'),
-          accent: nullableString('Voices: the accent. null when it is not known.'),
+          gender: nullableString('Voices: female or male.'),
+          accent: nullableString('Voices: the accent.'),
           age: string('Voices: how old it sounds.'),
-          previewUrl: nullableString('Voices: a recording of it. null when there is none.'),
+          previewUrl: nullableString('Voices: a link to a sample.'),
           chat: boolean('Models: whether it can run chats.'),
-          description: nullableString('Voices, tools, and knowledge bases: what it is.'),
+          description: nullableString('Voices, tools, and knowledge bases: the description.'),
           status: string(
-            'Tools: READY, or NEEDS_SETUP when an agent cannot go live with it yet. Knowledge bases: READY, PROCESSING, PENDING_UPLOAD, or FAILED.',
+            'Tools: READY, or NEEDS_SETUP when an agent cannot go live with it. Knowledge bases: READY, PROCESSING, PENDING_UPLOAD, or FAILED.',
           ),
           agentId: nullableString('Tools: the agent it was made for. null for the whole project.'),
-          indexed: boolean('Knowledge bases: whether an agent can go live with it yet.'),
+          indexed: boolean(
+            'Knowledge bases: whether an agent can go live with it. Can take a minute after it is added.',
+          ),
         }),
       ),
       pagination: paginationWithTotal,
-      note: string('Present when there are more rows than shown, or when nothing matched.'),
+      note: string('How to see more rows, or what to try when nothing matched.'),
     },
     required: ['data', 'pagination'],
   } as OutputSchema,

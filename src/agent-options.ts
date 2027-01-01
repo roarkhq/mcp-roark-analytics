@@ -181,10 +181,10 @@ const matches = (search: string, text: (string | null)[]): boolean => {
 
 const noteOf = (shown: number, total: number, hasMore: boolean, searchText: string | undefined) => {
   if (hasMore) {
-    return `Showing ${shown} of ${total}. Narrow the list with searchText, or pass pagination.nextCursor as after for the next page.`;
+    return `Showing ${shown} of ${total}. Narrow with searchText, or pass pagination.nextCursor as after for more.`;
   }
   if (total === 0 && searchText) {
-    return `Nothing matches ${JSON.stringify(searchText)}. Every word has to match, so try fewer words, or omit searchText for the whole list.`;
+    return `Nothing matches ${JSON.stringify(searchText)}. Try fewer words, or omit searchText to list everything.`;
   }
   return undefined;
 };

@@ -72,7 +72,7 @@ export const DIRECTORY_SERVER_INSTRUCTIONS =
   'This server reads agents, calls, transcripts, simulation results, and metrics, ' +
   'and it can create and update agents, create phone endpoints, personas, and customer flows, and start simulations, in the signed-in account. ' +
   'Each tool does one of those things. ' +
-  'An agent is run either by Roark (provider roark) or by the customer. For one Roark runs, get_agent returns its live prompt, voice, models, tools, knowledge bases, and settings, and update_agent changes any of them in one call, live or as a draft. list_agent_options lists what there is to choose from. ' +
+  'An agent is run either by Roark (provider roark) or by the customer. For one Roark runs, get_agent returns its live prompt, voice, models, tools, knowledge bases, and settings, and update_agent changes any of them in one call, live or as a draft. list_agent_options lists the choices. ' +
   'Tools that act inside a project take a project id. When the person has more than one project, name the one they mean. Left out, a tool acts on the project the connection is pinned to, else on the default project of the credential, and a write is refused while the credential reaches more than one project. ' +
   'list_projects returns the projects this credential can use.';
 
@@ -1101,7 +1101,7 @@ export function directoryTools(): McpTool[] {
     defineTool(
       'list_agent_options',
       'List agent options',
-      "Lists what an agent Roark runs can be built from in a Roark project, one kind at a time: voices, text models, transcribers, the project's tools, or its knowledge bases. The value of each row is what create_agent and update_agent take: a voice as tts, a model as llm, a transcriber as stt, a tool in tools or addTools, a knowledge base in knowledgeBases or addKnowledgeBases. A knowledge base can be used once indexed is true, which can take a minute after it is added.",
+      'Lists the voices, text models, transcribers, tools, or knowledge bases to choose from for an agent Roark runs. Pass the value of a row unchanged to create_agent or update_agent: a voice as tts, a model as llm, a transcriber as stt. An agent cannot go live with a tool whose status is NEEDS_SETUP, or with a knowledge base until indexed is true.',
       objectSchema(
         {
           project: projectProperty,
@@ -1109,7 +1109,7 @@ export function directoryTools(): McpTool[] {
           searchText: {
             type: 'string',
             description:
-              'Words to match against names, descriptions, and providers, and for voices also language, gender, and accent, such as "spanish female". Every word has to match. When omitted, everything of that kind is listed.',
+              'Search by name, description, or provider, and voices also by language, gender, or accent, such as "spanish female". Every word has to match. Knowledge bases match the exact phrase in the name or description.',
           },
           ...paging(AGENT_OPTIONS_DEFAULT_LIMIT),
           limit: {
@@ -1418,7 +1418,7 @@ export function directoryTools(): McpTool[] {
     defineTool(
       'create_agent',
       'Create agent',
-      'Creates an agent in a Roark project. Each call adds a new agent. With provider roark, Roark runs the agent and its first version is live when this returns: it needs a prompt, or a jobDescription for Roark to write one from. Without it, you run the agent and Roark tests and monitors it, and only a name is needed. list_agent_options lists the voices, models, tools, and knowledge bases to choose from. Returns the created agent, including its id. Does not create an endpoint; create_agent_endpoint does.',
+      'Creates an agent in a Roark project. Each call adds a new agent. With provider roark, Roark runs the agent and its first version is live when this returns: it needs a prompt, or a jobDescription for Roark to write one from. Without it, you run the agent and Roark tests and monitors it, and only a name is needed. Voices, models, tools, and knowledge bases come from list_agent_options. Returns the created agent, including its id. Does not create an endpoint; create_agent_endpoint does.',
       objectSchema({ project: projectProperty, ...agentCreateFields }, ['name']),
       directoryOutputSchemas.createAgent,
       writeAnnotations('Create agent'),
@@ -1431,7 +1431,7 @@ export function directoryTools(): McpTool[] {
     defineTool(
       'update_agent',
       'Update agent',
-      "Changes one agent in a Roark project: its prompt, greeting, voice, models, turn taking, tools, knowledge bases, other settings, or its name and description. Fields left out stay as they are. list_agent_options lists the voices, models, tools, and knowledge bases to choose from. For an agent Roark runs (provider roark), saveAsDraft decides whether the change goes live for real callers within seconds or waits on the agent's draft. Conversations in progress finish on the version they started on. The name, description, customId, websiteUrl, industry, and capabilities have no draft and are saved at once either way. For an agent you run, saveAsDraft is false, the prompt is kept for reference, and the other settings are refused. Returns the agent as it is live, and in update what this call did.",
+      "Changes one agent in a Roark project: its prompt, greeting, voice, models, turn taking, tools, knowledge bases, other settings, or its name and description. Fields left out stay as they are. Voices, models, tools, and knowledge bases come from list_agent_options. For an agent Roark runs (provider roark), saveAsDraft decides whether the change goes live for real callers within seconds or waits on the agent's draft. Conversations in progress finish on the version they started on. The name, description, customId, websiteUrl, industry, and capabilities have no draft and are saved at once either way. For an agent you run, saveAsDraft is false, the prompt is kept for reference, and the other settings are refused. Returns the agent as it is live, and in update what this call did.",
       objectSchema(
         {
           project: projectProperty,

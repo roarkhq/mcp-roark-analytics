@@ -177,8 +177,8 @@ progress finish on the version they started on.
   `client.agent.getByID(agentId)`, edit it, and send all of it back.
 - `tools`, `knowledgeBases` and `settings.subAgents` replace the whole list. Use
   the add and remove fields for one item.
-- A knowledge base can be added once its `indexed` is true, which can take a
-  minute after it is created. Until then the update is refused; try again.
+- An agent can go live with a knowledge base once its `indexed` is true, which
+  can take a minute after it is created.
 - `update.outcome` says what happened: `PUBLISHED`, `SAVED_AS_DRAFT`, `UPDATED`
   (only fields without versions, such as the name) or `UNCHANGED`. Repeating a
   request is safe.
@@ -197,7 +197,8 @@ progress finish on the version they started on.
 `update_agent`, `create_agent_endpoint`, `list_agents`, and
 `list_agent_endpoints` do the same as the calls above. `update_agent` always
 needs `saveAsDraft`. `list_agent_options` lists the voices, models, transcribers,
-tools and knowledge bases to choose from; send the `value` of a row as it is. There is no named tool to delete an agent.
+tools and knowledge bases to choose from; send the `value` of a row unchanged.
+There is no named tool to delete an agent.
 
 ## Next
 
